@@ -183,3 +183,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2022-09-12**: Improve Go and Rust template formatting and imports
 - **2022-09-13**: Update keyboard shortcut mappings and assistant intents
 - **2022-09-14**: Add native OS input drivers for Windows, macOS, and Linux (v0.3.0-alpha)
+- **2022-09-15**: Improve accent normalization for regional English phrases
