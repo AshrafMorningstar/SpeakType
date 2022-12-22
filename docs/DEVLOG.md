@@ -281,3 +281,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2022-12-19**: Update Python and JavaScript boilerplate generators
 - **2022-12-20**: Harden active window detection and focus restoration
 - **2022-12-21**: Improve SQL and Shell objective pattern matching
+- **2022-12-22**: Clean up speech recognizer error recovery and restart flow
