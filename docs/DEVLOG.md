@@ -733,3 +733,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2024-03-15**: Improve SQL and Shell objective pattern matching
 - **2024-03-16**: Clean up speech recognizer error recovery and restart flow
 - **2024-03-17**: Adjust compact layout padding and font legibility
+- **2024-03-18**: SpeakType v1.0.0 stable cross-platform release (v1.0.0)
