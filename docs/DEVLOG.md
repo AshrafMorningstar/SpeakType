@@ -879,3 +879,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2024-08-08**: Expand HTML and CSS code template edge cases
 - **2024-08-09**: Tune silence auto-flush interval for fast dictation
 - **2024-08-10**: Update Python and JavaScript boilerplate generators
+- **2024-08-11**: Harden active window detection and focus restoration
