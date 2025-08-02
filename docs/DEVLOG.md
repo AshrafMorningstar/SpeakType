@@ -1158,3 +1158,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2025-07-30**: Improve Go and Rust template formatting and imports
 - **2025-07-31**: Update keyboard shortcut mappings and assistant intents
 - **2025-08-01**: Refine voice stream buffer timing and punctuation rules
+- **2025-08-02**: Improve accent normalization for regional English phrases
