@@ -1365,3 +1365,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-02-22**: Adjust compact layout padding and font legibility
 - **2026-02-23**: Add test coverage for multi-language code synthesis
 - **2026-02-24**: Refine Android WebView bridge and clipboard sync
+- **2026-02-25**: Add Android native speech bridge, floating service, and mipmap icons (v2.4.0)
