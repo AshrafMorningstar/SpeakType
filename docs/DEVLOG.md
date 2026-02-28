@@ -1368,3 +1368,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-02-25**: Add Android native speech bridge, floating service, and mipmap icons (v2.4.0)
 - **2026-02-26**: Update keyboard shortcut mappings and assistant intents
 - **2026-02-27**: Refine voice stream buffer timing and punctuation rules
+- **2026-02-28**: Improve accent normalization for regional English phrases
