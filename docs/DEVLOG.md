@@ -1377,3 +1377,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-03-06**: Harden active window detection and focus restoration
 - **2026-03-07**: Improve SQL and Shell objective pattern matching
 - **2026-03-08**: Clean up speech recognizer error recovery and restart flow
+- **2026-03-09**: Adjust compact layout padding and font legibility
