@@ -1525,3 +1525,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-10-09**: Tune silence auto-flush interval for fast dictation
 - **2026-10-10**: Update Python and JavaScript boilerplate generators
 - **2026-10-11**: Harden active window detection and focus restoration
+- **2026-10-12**: Improve SQL and Shell objective pattern matching
