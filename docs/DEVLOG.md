@@ -1554,3 +1554,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-11-07**: Expand HTML and CSS code template edge cases
 - **2026-11-08**: Tune silence auto-flush interval for fast dictation
 - **2026-11-09**: Update Python and JavaScript boilerplate generators
+- **2026-11-10**: Add quick shortcuts, code export, and CHANGELOG (v2.6.0)
