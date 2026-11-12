@@ -1556,3 +1556,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-11-09**: Update Python and JavaScript boilerplate generators
 - **2026-11-10**: Add quick shortcuts, code export, and CHANGELOG (v2.6.0)
 - **2026-11-11**: Improve SQL and Shell objective pattern matching
+- **2026-11-12**: Clean up speech recognizer error recovery and restart flow
