@@ -335,8 +335,8 @@ func openFloatingApp(url string) {
 		}
 		for _, exe := range candidates {
 			if _, err := os.Stat(exe); err == nil {
-				// Launch compact Windows-Voice-Typing-style floating bar pinned on top.
-				_ = exec.Command(exe, "--app="+url, "--window-size=660,250", "--window-position=360,40").Start()
+				// Launch crisp floating voice bar pinned on top.
+				_ = exec.Command(exe, "--app="+url, "--window-size=740,295", "--window-position=320,40").Start()
 				return
 			}
 		}

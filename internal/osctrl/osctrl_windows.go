@@ -111,6 +111,8 @@ type winMsg struct {
 	ptY     int32
 }
 
+const speakTypeWindowMarker = "speaktype voice bar"
+
 var (
 	typeMu           sync.Mutex
 	lastExtMu        sync.Mutex
@@ -124,7 +126,7 @@ var (
 			return 1
 		}
 		title := strings.ToLower(windowTitleOf(hwnd))
-		if strings.Contains(title, "speaktype") {
+		if strings.Contains(title, speakTypeWindowMarker) {
 			topmostTarget = hwnd
 			return 0
 		}
@@ -141,7 +143,7 @@ func init() {
 			hwnd, _, _ := procGetForeground.Call()
 			if hwnd != 0 {
 				title := windowTitleOf(hwnd)
-				if title != "" && !strings.Contains(strings.ToLower(title), "speaktype") {
+				if title != "" && !strings.Contains(strings.ToLower(title), speakTypeWindowMarker) {
 					lastExtMu.Lock()
 					lastExternalHwnd = hwnd
 					lastExternalName = title
@@ -191,7 +193,7 @@ func GetActiveWindowTitle() string {
 	hwnd, _, _ := procGetForeground.Call()
 	if hwnd != 0 {
 		title := windowTitleOf(hwnd)
-		if title != "" && !strings.Contains(strings.ToLower(title), "speaktype") {
+		if title != "" && !strings.Contains(strings.ToLower(title), speakTypeWindowMarker) {
 			return title
 		}
 	}
@@ -205,7 +207,7 @@ func FocusLastExternalWindow() {
 	hwnd, _, _ := procGetForeground.Call()
 	if hwnd != 0 {
 		title := strings.ToLower(windowTitleOf(hwnd))
-		if !strings.Contains(title, "speaktype") {
+		if !strings.Contains(title, speakTypeWindowMarker) {
 			return
 		}
 	}
@@ -216,7 +218,7 @@ func FocusLastExternalWindow() {
 		valid, _, _ := procIsWindow.Call(target)
 		if valid != 0 {
 			procSetForeground.Call(target)
-			time.Sleep(20 * time.Millisecond)
+			time.Sleep(25 * time.Millisecond)
 		}
 	}
 }
@@ -278,7 +280,7 @@ func sendInputBatch(events []inputEvent) error {
 	if len(events) == 0 {
 		return nil
 	}
-	const chunk = 400
+	const chunk = 60
 	sz := inputSize()
 	for i := 0; i < len(events); i += chunk {
 		end := i + chunk
@@ -293,6 +295,9 @@ func sendInputBatch(events []inputEvent) error {
 		)
 		if sent == 0 {
 			return fmt.Errorf("SendInput failed: %v", err)
+		}
+		if end < len(events) {
+			time.Sleep(2 * time.Millisecond)
 		}
 	}
 	return nil

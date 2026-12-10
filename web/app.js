@@ -1,14 +1,16 @@
 const state = {
   mode: "dictate",
   listening: false,
+  userStopped: true,
   expanded: false,
   pinned: true,
   recognition: null,
-  audioCtx: null,
-  audioStream: null,
-  meterRaf: null,
+  restartTimer: null,
+  silenceFlushTimer: null,
+  pendingInterim: "",
   committedLiveWords: 0,
   lastInterimWords: [],
+  sendQueue: Promise.resolve(),
   history: [],
   settings: {
     aiProvider: "",
@@ -24,11 +26,12 @@ const state = {
 const els = {
   micBtn: document.getElementById("micBtn"),
   micStatusText: document.getElementById("micStatusText"),
-  micMeter: document.getElementById("micMeter"),
+  eqBars: document.getElementById("eqBars"),
   liveInput: document.getElementById("liveInput"),
   manualForm: document.getElementById("manualForm"),
   speechLangSelect: document.getElementById("speechLangSelect"),
   codeLangSelect: document.getElementById("codeLangSelect"),
+  codeLangGroup: document.getElementById("codeLangGroup"),
   engineSelect: document.getElementById("engineSelect"),
   autoTypeToggle: document.getElementById("autoTypeToggle"),
   targetWindowBadge: document.getElementById("targetWindowBadge"),
@@ -100,12 +103,18 @@ function showToast(msg) {
   showToast._t = setTimeout(() => els.toast.classList.add("hidden"), 2200);
 }
 
+function enqueue(task) {
+  state.sendQueue = state.sendQueue.then(task).catch(() => {});
+  return state.sendQueue;
+}
+
 function setExpanded(exp) {
   state.expanded = exp;
   document.body.classList.toggle("compact-mode", !exp);
+  els.expandBtn.classList.toggle("active", exp);
   try {
-    if (exp) window.resizeTo(940, 700);
-    else window.resizeTo(660, 250);
+    if (exp) window.resizeTo(960, 720);
+    else window.resizeTo(740, 295);
   } catch {}
 }
 
@@ -114,7 +123,7 @@ function setMode(mode) {
   document.querySelectorAll(".mode-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   });
-  els.codeLangSelect.style.opacity = mode === "code" ? "1" : "0.5";
+  els.codeLangGroup.style.opacity = mode === "code" ? "1" : "0.55";
   if (mode === "code" && !state.expanded) {
     setExpanded(true);
   }
@@ -126,8 +135,8 @@ async function refreshStatus() {
     const data = await res.json();
     els.osBadge.textContent = `${data.os.toUpperCase()} (${data.arch})`;
     els.targetWindowBadge.textContent = data.activeWindow
-      ? `Target: ${data.activeWindow}`
-      : "Target: Click any app";
+      ? `Typing into: ${data.activeWindow}`
+      : "Target: Click any window to type";
   } catch {}
 }
 
@@ -138,12 +147,14 @@ function connectEvents() {
   ev.addEventListener("native_interim", (e) => {
     const text = JSON.parse(e.data);
     els.liveInput.value = text;
+    els.eqBars.classList.add("speaking");
   });
 
   ev.addEventListener("native_final", (e) => {
     const text = JSON.parse(e.data);
     els.liveInput.value = text;
-    processTranscript(text);
+    els.eqBars.classList.remove("speaking");
+    enqueue(() => processTranscript(text, 0));
   });
 
   ev.addEventListener("native_error", (e) => {
@@ -151,8 +162,7 @@ function connectEvents() {
   });
 }
 
-// Streams confirmed stable words instantly into the active OS window without waiting for phrase completion.
-async function streamStableWords(interimText) {
+function streamStableWords(interimText) {
   if (!state.settings.liveStream || !els.autoTypeToggle.checked || state.mode !== "dictate") return;
   if (!els.speechLangSelect.value.startsWith("en")) return;
 
@@ -162,7 +172,7 @@ async function streamStableWords(interimText) {
     return;
   }
 
-  // Commit words that stayed stable across updates (always leave the trailing 1 word uncommitted in case ASR refines it).
+  // Stream words that stayed unchanged (leave trailing 1 word buffered for ASR accuracy).
   const safeLimit = words.length - 1;
   let stableTo = state.committedLiveWords;
   for (let i = state.committedLiveWords; i < safeLimit; i++) {
@@ -176,20 +186,45 @@ async function streamStableWords(interimText) {
   if (stableTo > state.committedLiveWords) {
     const chunk = words.slice(state.committedLiveWords, stableTo).join(" ") + " ";
     state.committedLiveWords = stableTo;
-    fetch("/api/stream-type", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: chunk }),
-    }).catch(() => {});
+    enqueue(() =>
+      fetch("/api/stream-type", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: chunk }),
+      })
+    );
   }
   state.lastInterimWords = words;
+}
+
+function scheduleSilenceFlush() {
+  clearTimeout(state.silenceFlushTimer);
+  if (!state.settings.liveStream || state.mode !== "dictate" || !els.autoTypeToggle.checked) return;
+  if (!els.speechLangSelect.value.startsWith("en")) return;
+
+  // If user pauses for 400ms without Chrome firing isFinal yet, stream the buffered words immediately.
+  state.silenceFlushTimer = setTimeout(() => {
+    const text = state.pendingInterim.trim();
+    if (!text) return;
+    const words = text.split(/\s+/).filter(Boolean);
+    if (words.length > state.committedLiveWords) {
+      const chunk = words.slice(state.committedLiveWords).join(" ") + " ";
+      state.committedLiveWords = words.length;
+      enqueue(() =>
+        fetch("/api/stream-type", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: chunk }),
+        })
+      );
+    }
+  }, 400);
 }
 
 async function processTranscript(transcript, alreadyStreamedWords = 0) {
   const clean = transcript.trim();
   if (!clean) return;
 
-  // If part of this dictation phrase was already streamed live word-by-word, only send the remaining tail.
   let payloadText = clean;
   if (alreadyStreamedWords > 0 && state.mode === "dictate") {
     const words = clean.split(/\s+/).filter(Boolean);
@@ -266,46 +301,18 @@ function addHistory(prompt, output) {
   });
 }
 
-async function startMicMeter() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    state.audioStream = stream;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioCtx();
-    state.audioCtx = ctx;
-    const src = ctx.createMediaStreamSource(stream);
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 128;
-    src.connect(analyser);
-    const buf = new Uint8Array(analyser.frequencyBinCount);
-
-    const tick = () => {
-      if (!state.listening) return;
-      analyser.getByteFrequencyData(buf);
-      let sum = 0;
-      for (let i = 0; i < buf.length; i++) sum += buf[i];
-      const pct = Math.min(100, Math.round((sum / buf.length) * 1.4));
-      els.micMeter.style.width = `${pct}%`;
-      state.meterRaf = requestAnimationFrame(tick);
-    };
-    tick();
-  } catch {}
+function setListeningVisual(active) {
+  state.listening = active;
+  els.micBtn.classList.toggle("active", active);
+  els.eqBars.classList.toggle("active", active);
+  if (!active) els.eqBars.classList.remove("speaking");
+  els.micStatusText.classList.toggle("listening", active);
+  els.micStatusText.textContent = active
+    ? (els.engineSelect.value === "native" ? "Listening (Offline)" : `Listening (${els.speechLangSelect.value})`)
+    : "Ready";
 }
 
-function stopMicMeter() {
-  cancelAnimationFrame(state.meterRaf);
-  els.micMeter.style.width = "0%";
-  if (state.audioStream) {
-    state.audioStream.getTracks().forEach((t) => t.stop());
-    state.audioStream = null;
-  }
-  if (state.audioCtx) {
-    state.audioCtx.close().catch(() => {});
-    state.audioCtx = null;
-  }
-}
-
-function initSpeechRecognition() {
+function createRecognition() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) return null;
 
@@ -313,98 +320,134 @@ function initSpeechRecognition() {
   rec.interimResults = true;
   rec.continuous = true;
   rec.maxAlternatives = 1;
+  rec.lang = els.speechLangSelect.value;
 
   rec.onstart = () => {
-    state.listening = true;
     state.committedLiveWords = 0;
     state.lastInterimWords = [];
-    els.micBtn.classList.add("active");
-    els.micStatusText.textContent = `Listening (${els.speechLangSelect.value})`;
-    els.micStatusText.classList.add("listening");
-    startMicMeter();
+    state.pendingInterim = "";
+    setListeningVisual(true);
+  };
+
+  rec.onspeechstart = () => {
+    els.eqBars.classList.add("speaking");
+  };
+
+  rec.onspeechend = () => {
+    els.eqBars.classList.remove("speaking");
   };
 
   rec.onresult = (event) => {
+    els.eqBars.classList.add("speaking");
     let interim = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const res = event.results[i];
       if (res.isFinal) {
+        clearTimeout(state.silenceFlushTimer);
         const finalText = res[0].transcript;
         els.liveInput.value = finalText;
-        const streamedSoFar = state.committedLiveWords;
+        const streamed = state.committedLiveWords;
         state.committedLiveWords = 0;
         state.lastInterimWords = [];
-        processTranscript(finalText, streamedSoFar);
+        state.pendingInterim = "";
+        enqueue(() => processTranscript(finalText, streamed));
       } else {
         interim += res[0].transcript;
       }
     }
     if (interim) {
-      // Instant 0ms update in the live box as you speak!
+      state.pendingInterim = interim;
       els.liveInput.value = interim;
       streamStableWords(interim);
+      scheduleSilenceFlush();
     }
   };
 
   rec.onerror = (event) => {
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-      showToast("Mic blocked — allow microphone or switch to Windows Offline Voice.");
+      showToast("Microphone permission denied. Allow mic or use Windows Offline Speech.");
       stopListening();
-    } else if (event.error === "network") {
-      showToast("Network speech unavailable — switching to Windows Offline Voice...");
+      return;
+    }
+    if (event.error === "network") {
+      showToast("Browser speech network unavailable — switching to Windows Offline Speech.");
       els.engineSelect.value = "native";
       stopListening();
-      setTimeout(startListening, 200);
+      setTimeout(startListening, 150);
     }
+    // For "no-speech" or "aborted", keep state.userStopped = false so onend restarts seamlessly.
   };
 
   rec.onend = () => {
-    if (state.listening && state.settings.continuous && els.engineSelect.value === "browser") {
-      try {
-        rec.lang = els.speechLangSelect.value;
-        rec.start();
-        return;
-      } catch {}
+    clearTimeout(state.silenceFlushTimer);
+    // Flush any uncommitted interim speech before restarting so zero words are dropped!
+    if (state.pendingInterim.trim()) {
+      const leftover = state.pendingInterim.trim();
+      const streamed = state.committedLiveWords;
+      state.pendingInterim = "";
+      state.committedLiveWords = 0;
+      state.lastInterimWords = [];
+      enqueue(() => processTranscript(leftover, streamed));
     }
-    stopListening();
+
+    if (!state.userStopped && state.settings.continuous && els.engineSelect.value === "browser") {
+      clearTimeout(state.restartTimer);
+      state.restartTimer = setTimeout(() => {
+        if (state.userStopped) return;
+        // Recreate a fresh SpeechRecognition instance so Chrome never gets stuck in InvalidStateError.
+        state.recognition = createRecognition();
+        if (state.recognition) {
+          try {
+            state.recognition.start();
+          } catch {
+            setTimeout(() => {
+              if (!state.userStopped && state.recognition) {
+                try { state.recognition.start(); } catch {}
+              }
+            }, 250);
+          }
+        }
+      }, 60);
+      return;
+    }
+
+    setListeningVisual(false);
   };
 
   return rec;
 }
 
 async function startListening() {
+  state.userStopped = false;
+  clearTimeout(state.restartTimer);
+
   if (els.engineSelect.value === "native") {
     const res = await fetch("/api/native-speech/start", { method: "POST" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       showToast(err.error || "Could not start Windows Offline Speech");
+      state.userStopped = true;
       return;
     }
-    state.listening = true;
-    els.micBtn.classList.add("active");
-    els.micStatusText.textContent = "Listening (Windows Offline)";
-    els.micStatusText.classList.add("listening");
-    startMicMeter();
+    setListeningVisual(true);
     return;
   }
 
-  if (!state.recognition) state.recognition = initSpeechRecognition();
+  state.recognition = createRecognition();
   if (!state.recognition) {
     els.engineSelect.value = "native";
     return startListening();
   }
   try {
-    state.recognition.lang = els.speechLangSelect.value;
     state.recognition.start();
   } catch {}
 }
 
-async function stopListening() {
-  state.listening = false;
-  els.micBtn.classList.remove("active");
-  els.micStatusText.textContent = "Ready";
-  els.micStatusText.classList.remove("listening");
-  stopMicMeter();
+function stopListening() {
+  state.userStopped = true;
+  clearTimeout(state.restartTimer);
+  clearTimeout(state.silenceFlushTimer);
+  setListeningVisual(false);
   if (state.recognition) {
     try { state.recognition.stop(); } catch {}
   }
@@ -412,7 +455,7 @@ async function stopListening() {
 }
 
 function toggleListening() {
-  if (state.listening) stopListening();
+  if (!state.userStopped || state.listening) stopListening();
   else startListening();
 }
 
@@ -438,9 +481,9 @@ els.expandBtn.addEventListener("click", () => setExpanded(!state.expanded));
 
 els.speechLangSelect.addEventListener("change", () => {
   saveSettings();
-  if (state.listening && els.engineSelect.value === "browser") {
+  if (!state.userStopped && els.engineSelect.value === "browser") {
     stopListening();
-    setTimeout(startListening, 150);
+    setTimeout(startListening, 120);
   }
 });
 
@@ -448,9 +491,9 @@ els.codeLangSelect.addEventListener("change", saveSettings);
 
 els.engineSelect.addEventListener("change", () => {
   saveSettings();
-  if (state.listening) {
+  if (!state.userStopped) {
     stopListening();
-    setTimeout(startListening, 150);
+    setTimeout(startListening, 120);
   }
 });
 
@@ -458,7 +501,7 @@ els.manualForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const val = els.liveInput.value.trim();
   if (!val) return;
-  processTranscript(val);
+  enqueue(() => processTranscript(val, 0));
 });
 
 document.querySelectorAll(".chip").forEach((chip) => {
@@ -467,7 +510,7 @@ document.querySelectorAll(".chip").forEach((chip) => {
     else setMode("code");
     if (chip.dataset.lang) els.codeLangSelect.value = chip.dataset.lang;
     els.liveInput.value = chip.dataset.prompt;
-    processTranscript(chip.dataset.prompt);
+    enqueue(() => processTranscript(chip.dataset.prompt, 0));
   });
 });
 
