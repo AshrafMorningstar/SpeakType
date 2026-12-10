@@ -2,74 +2,66 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>SpeakType Voice Bar</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="compact-mode">
+<body class="mini-mode">
   <div class="app-shell">
-    <section class="voice-card">
-      <!-- Top Header Strip -->
-      <div class="card-header">
-        <div class="brand-cluster">
-          <button id="micBtn" class="mic-btn" type="button" title="Start / Stop Listening (Ctrl+Alt+V)">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              <line x1="12" y1="19" x2="12" y2="22"/>
-            </svg>
-          </button>
-          <div class="brand-text">
-            <div class="brand-row">
-              <span class="app-name">SpeakType</span>
-              <span class="status-badge" id="micStatusText">Ready</span>
-              <div class="eq-bars" id="eqBars" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span>
-              </div>
-              <span class="hotkey-chip">Ctrl+Alt+V</span>
-            </div>
-            <div class="target-row">
-              <span class="target-dot"></span>
-              <span id="targetWindowBadge">Target: Click any window to type</span>
-            </div>
-          </div>
+    <!-- Mini Floating Capsule (Matches Windows 11 Voice Typing reference) -->
+    <section class="mini-capsule" id="miniCapsule">
+      <div class="capsule-top">
+        <div class="capsule-status-left">
+          <span class="state-dot" id="stateDot"></span>
+          <span class="mini-target" id="miniTargetLabel">Ready</span>
         </div>
-
-        <div class="header-actions">
-          <button type="button" id="pinBtn" class="tool-btn active" title="Keep floating above all windows">Always on Top</button>
-          <button type="button" id="expandBtn" class="tool-btn" title="Open / Close Code Studio">Code Studio</button>
-          <button type="button" id="settingsBtn" class="tool-btn" title="Preferences">Settings</button>
+        <div class="drag-pill" title="SpeakType Floating Voice"></div>
+        <div class="capsule-top-actions">
+          <button type="button" id="pinBtn" class="tiny-icon active" title="Always on top of all windows">&#128204;</button>
+          <button type="button" id="expandBtn" class="tiny-icon" title="Expand / Collapse Full Studio">&#9635;</button>
+          <button type="button" id="closeBtn" class="tiny-icon" title="Minimize / Close">&times;</button>
         </div>
       </div>
 
-      <!-- Mode Switcher + Quick Options -->
-      <div class="mode-strip">
-        <div class="mode-tabs" role="tablist">
-          <button type="button" class="mode-tab active" data-mode="dictate">Voice Typing</button>
-          <button type="button" class="mode-tab" data-mode="code">Voice to Code</button>
-          <button type="button" class="mode-tab" data-mode="assistant">Assistant</button>
-        </div>
+      <div class="capsule-main">
+        <button type="button" id="settingsBtn" class="side-icon-btn" title="Settings &amp; Language Options">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+        </button>
 
-        <label class="auto-pill" title="Automatically type/paste into the active Windows app">
-          <input type="checkbox" id="autoTypeToggle" checked />
-          <span>Auto-Type Active</span>
-        </label>
+        <button id="micBtn" class="mic-btn" type="button" title="Start / Stop Listening (Ctrl+Alt+V)">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </button>
+
+        <button type="button" id="quickLangBtn" class="side-icon-btn lang-pill-btn" title="Switch Language / Coding Mode">
+          <span class="lang-code-tag" id="quickLangTag">EN-IN</span>
+          <span class="mode-sub-tag" id="quickModeTag">TYPE</span>
+        </button>
       </div>
 
-      <!-- Instant Live Speech & Objective Input Box -->
-      <form id="manualForm" class="live-box-wrap">
-        <input
-          id="liveInput"
-          type="text"
-          placeholder="Click Mic or press Ctrl+Alt+V and start talking — text appears here instantly..."
-          autocomplete="off"
-        />
-        <button type="button" class="mini-action-btn" id="quickCopyBtn" title="Copy text">Copy</button>
-        <button type="button" class="mini-action-btn" id="quickClearBtn" title="Clear text">Clear</button>
-        <button type="submit" class="run-btn" id="runBtn">Send</button>
-      </form>
+      <div class="capsule-footer">
+        <span class="status-badge" id="micStatusText">Ready</span>
+        <span class="mini-live-preview" id="miniLivePreview">Tap mic or Ctrl+Alt+V to talk...</span>
+      </div>
+    </section>
 
-      <!-- Language & Engine Selectors -->
+    <!-- Quick Language & Mode Popover (Visible when clicking quickLangBtn in Mini Mode) -->
+    <section class="quick-drawer hidden" id="quickDrawer">
+      <div class="drawer-head">
+        <strong>Language &amp; Mode</strong>
+        <button type="button" id="closeQuickDrawerBtn" class="tiny-icon">&times;</button>
+      </div>
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="mode-tab active" data-mode="dictate">Voice Type</button>
+        <button type="button" class="mode-tab" data-mode="code">Voice to Code</button>
+        <button type="button" class="mode-tab" data-mode="assistant">Assistant</button>
+      </div>
       <div class="selectors-row">
         <div class="sel-group">
           <label for="speechLangSelect">Voice</label>
@@ -126,15 +118,42 @@
         <div class="sel-group">
           <label for="engineSelect">Engine</label>
           <select id="engineSelect">
-            <option value="browser" selected>Neural Speech (25+ Accents)</option>
-            <option value="native">Windows Offline Speech</option>
+            <option value="browser" selected>Neural Speech</option>
+            <option value="native">Offline Speech</option>
           </select>
         </div>
       </div>
+
+      <label class="auto-pill">
+        <input type="checkbox" id="autoTypeToggle" checked />
+        <span>Auto-Type into Active App</span>
+      </label>
     </section>
 
-    <!-- Expandable Code Studio & Live Transcript Log -->
+    <!-- Full Expandable Code Studio -->
     <section class="studio-card" id="studioPanel">
+      <div class="studio-bar-head">
+        <div class="target-row">
+          <span class="target-dot"></span>
+          <span id="targetWindowBadge">Preview Only (Click Notepad / VS Code to type there)</span>
+        </div>
+        <div class="eq-bars" id="eqBars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <form id="manualForm" class="live-box-wrap">
+        <input
+          id="liveInput"
+          type="text"
+          placeholder="Live spoken words appear here instantly — or type an objective and press Send..."
+          autocomplete="off"
+        />
+        <button type="button" class="mini-action-btn" id="quickCopyBtn">Copy</button>
+        <button type="button" class="mini-action-btn" id="quickClearBtn">Clear</button>
+        <button type="submit" class="run-btn" id="runBtn">Send</button>
+      </form>
+
       <div class="quick-chips">
         <button type="button" class="chip" data-prompt="portfolio website with navbar hero and contact form" data-lang="webapp">Portfolio Website</button>
         <button type="button" class="chip" data-prompt="create a login form" data-lang="webapp">Login Form</button>
@@ -170,7 +189,7 @@
       <div class="history-strip" id="historyStrip"></div>
 
       <footer class="app-footer">
-        <span>SpeakType v2.4.0 &bull; Created March 18, 2022 &bull; Windows / macOS / Linux</span>
+        <span>SpeakType v2.5.0 &bull; Created March 18, 2022 &bull; Windows / macOS / Linux / Android</span>
         <span id="osBadge"></span>
       </footer>
     </section>
@@ -181,7 +200,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h2>SpeakType Preferences</h2>
-        <button type="button" id="closeSettingsBtn" class="tool-btn">&times;</button>
+        <button type="button" id="closeSettingsBtn" class="tiny-icon">&times;</button>
       </div>
       <div class="modal-body">
         <label class="toggle">

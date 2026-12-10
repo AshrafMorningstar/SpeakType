@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SpeakType Voice Bar</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="mini-mode">
+  <div class="app-shell">
+    <!-- Mini Floating Capsule (Matches Windows 11 Voice Typing reference) -->
+    <section class="mini-capsule" id="miniCapsule">
+      <div class="capsule-top">
+        <div class="capsule-status-left">
+          <span class="state-dot" id="stateDot"></span>
+          <span class="mini-target" id="miniTargetLabel">Ready</span>
+        </div>
+        <div class="drag-pill" title="SpeakType Floating Voice"></div>
+        <div class="capsule-top-actions">
+          <button type="button" id="pinBtn" class="tiny-icon active" title="Always on top of all windows">&#128204;</button>
+          <button type="button" id="expandBtn" class="tiny-icon" title="Expand / Collapse Full Studio">&#9635;</button>
+          <button type="button" id="closeBtn" class="tiny-icon" title="Minimize / Close">&times;</button>
+        </div>
+      </div>
+
+      <div class="capsule-main">
+        <button type="button" id="settingsBtn" class="side-icon-btn" title="Settings &amp; Language Options">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+        </button>
+
+        <button id="micBtn" class="mic-btn" type="button" title="Start / Stop Listening (Ctrl+Alt+V)">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </button>
+
+        <button type="button" id="quickLangBtn" class="side-icon-btn lang-pill-btn" title="Switch Language / Coding Mode">
+          <span class="lang-code-tag" id="quickLangTag">EN-IN</span>
+          <span class="mode-sub-tag" id="quickModeTag">TYPE</span>
+        </button>
+      </div>
+
+      <div class="capsule-footer">
+        <span class="status-badge" id="micStatusText">Ready</span>
+        <span class="mini-live-preview" id="miniLivePreview">Tap mic or Ctrl+Alt+V to talk...</span>
+      </div>
+    </section>
+
+    <!-- Quick Language & Mode Popover (Visible when clicking quickLangBtn in Mini Mode) -->
+    <section class="quick-drawer hidden" id="quickDrawer">
+      <div class="drawer-head">
+        <strong>Language &amp; Mode</strong>
+        <button type="button" id="closeQuickDrawerBtn" class="tiny-icon">&times;</button>
+      </div>
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="mode-tab active" data-mode="dictate">Voice Type</button>
+        <button type="button" class="mode-tab" data-mode="code">Voice to Code</button>
+        <button type="button" class="mode-tab" data-mode="assistant">Assistant</button>
+      </div>
+      <div class="selectors-row">
+        <div class="sel-group">
+          <label for="speechLangSelect">Voice</label>
+          <select id="speechLangSelect">
+            <optgroup label="English Accents">
+              <option value="en-IN" selected>English (India)</option>
+              <option value="en-US">English (USA)</option>
+              <option value="en-PK">English (Pakistan)</option>
+              <option value="en-GB">English (UK)</option>
+              <option value="en-AU">English (Australia)</option>
+              <option value="en-NG">English (Nigeria)</option>
+              <option value="en-PH">English (Philippines)</option>
+            </optgroup>
+            <optgroup label="World Languages (Auto &rarr; English)">
+              <option value="hi-IN">Hindi &rarr; English</option>
+              <option value="ur-PK">Urdu &rarr; English</option>
+              <option value="pa-IN">Punjabi &rarr; English</option>
+              <option value="bn-IN">Bengali &rarr; English</option>
+              <option value="ta-IN">Tamil &rarr; English</option>
+              <option value="te-IN">Telugu &rarr; English</option>
+              <option value="mr-IN">Marathi &rarr; English</option>
+              <option value="gu-IN">Gujarati &rarr; English</option>
+              <option value="ar-SA">Arabic &rarr; English</option>
+              <option value="es-ES">Spanish &rarr; English</option>
+              <option value="fr-FR">French &rarr; English</option>
+              <option value="de-DE">German &rarr; English</option>
+              <option value="zh-CN">Chinese &rarr; English</option>
+              <option value="ja-JP">Japanese &rarr; English</option>
+              <option value="ru-RU">Russian &rarr; English</option>
+              <option value="pt-BR">Portuguese &rarr; English</option>
+            </optgroup>
+          </select>
+        </div>
+
+        <div class="sel-group" id="codeLangGroup">
+          <label for="codeLangSelect">Code</label>
+          <select id="codeLangSelect">
+            <option value="auto" selected>Auto-Detect</option>
+            <option value="html">HTML5</option>
+            <option value="css">CSS3</option>
+            <option value="javascript">JavaScript</option>
+            <option value="typescript">TypeScript</option>
+            <option value="python">Python</option>
+            <option value="go">Go</option>
+            <option value="rust">Rust</option>
+            <option value="java">Java</option>
+            <option value="cpp">C++</option>
+            <option value="sql">SQL</option>
+            <option value="shell">Bash / PowerShell</option>
+            <option value="webapp">Full Web App</option>
+          </select>
+        </div>
+
+        <div class="sel-group">
+          <label for="engineSelect">Engine</label>
+          <select id="engineSelect">
+            <option value="browser" selected>Neural Speech</option>
+            <option value="native">Offline Speech</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="auto-pill">
+        <input type="checkbox" id="autoTypeToggle" checked />
+        <span>Auto-Type into Active App</span>
+      </label>
+    </section>
+
+    <!-- Full Expandable Code Studio -->
+    <section class="studio-card" id="studioPanel">
+      <div class="studio-bar-head">
+        <div class="target-row">
+          <span class="target-dot"></span>
+          <span id="targetWindowBadge">Preview Only (Click Notepad / VS Code to type there)</span>
+        </div>
+        <div class="eq-bars" id="eqBars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <form id="manualForm" class="live-box-wrap">
+        <input
+          id="liveInput"
+          type="text"
+          placeholder="Live spoken words appear here instantly — or type an objective and press Send..."
+          autocomplete="off"
+        />
+        <button type="button" class="mini-action-btn" id="quickCopyBtn">Copy</button>
+        <button type="button" class="mini-action-btn" id="quickClearBtn">Clear</button>
+        <button type="submit" class="run-btn" id="runBtn">Send</button>
+      </form>
+
+      <div class="quick-chips">
+        <button type="button" class="chip" data-prompt="portfolio website with navbar hero and contact form" data-lang="webapp">Portfolio Website</button>
+        <button type="button" class="chip" data-prompt="create a login form" data-lang="webapp">Login Form</button>
+        <button type="button" class="chip" data-prompt="todo app" data-lang="webapp">Todo App</button>
+        <button type="button" class="chip" data-prompt="validate email" data-lang="python">Python Email Check</button>
+        <button type="button" class="chip" data-prompt="password generator" data-lang="python">Password Gen</button>
+        <button type="button" class="chip" data-prompt="rest api server" data-lang="go">Go REST API</button>
+        <button type="button" class="chip" data-prompt="flexbox center" data-lang="css">CSS Flex Center</button>
+        <button type="button" class="chip" data-prompt="create table users" data-lang="sql">SQL Table</button>
+        <button type="button" class="chip" data-prompt="open notepad" data-mode="assistant">Open Notepad</button>
+      </div>
+
+      <div class="output-header">
+        <div class="output-badges">
+          <span class="badge" id="resultLangBadge">Ready</span>
+          <span class="badge muted" id="resultSourceBadge">Instant Engine</span>
+          <span class="badge accent hidden" id="translatedBadge"></span>
+        </div>
+        <div class="output-actions">
+          <button type="button" class="action-btn" id="typeNowBtn">Type Into Active App</button>
+          <button type="button" class="action-btn" id="copyBtn">Copy</button>
+          <button type="button" class="action-btn" id="clearBtn">Clear</button>
+        </div>
+      </div>
+
+      <textarea
+        id="outputEditor"
+        class="code-editor"
+        spellcheck="false"
+        placeholder="Live dictated transcript and generated code appear here..."
+      ></textarea>
+
+      <div class="history-strip" id="historyStrip"></div>
+
+      <footer class="app-footer">
+        <span>SpeakType v2.5.0 &bull; Created March 18, 2022 &bull; Windows / macOS / Linux / Android</span>
+        <span id="osBadge"></span>
+      </footer>
+    </section>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>SpeakType Preferences</h2>
+        <button type="button" id="closeSettingsBtn" class="tiny-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="toggle">
+          <input type="checkbox" id="liveStreamToggle" checked />
+          <span>Stream words live while speaking (instant typing)</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="autoTranslateToggle" checked />
+          <span>Translate non-English speech to English / English Code</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="fastPasteToggle" checked />
+          <span>Fast Smart Paste for multi-line code blocks</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="continuousToggle" checked />
+          <span>Never auto-pause (keep microphone running continuously)</span>
+        </label>
+
+        <hr class="sep" />
+        <p class="help-text">Optional Cloud / Local Code Model (leave blank for built-in offline engine):</p>
+
+        <label class="field">
+          <span>Provider</span>
+          <select id="aiProvider">
+            <option value="">Built-in Offline Engine</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="groq">Groq</option>
+            <option value="openai">OpenAI</option>
+            <option value="ollama">Local Ollama</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input type="password" id="aiKey" placeholder="Optional API key" />
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <input type="text" id="aiModel" placeholder="Optional model name" />
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="saveSettingsBtn" class="run-btn">Save Preferences</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

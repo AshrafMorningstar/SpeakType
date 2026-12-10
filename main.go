@@ -20,7 +20,7 @@ import (
 	"speaktype/internal/speech"
 )
 
-const appVersion = "2.4.0"
+const appVersion = "2.5.0"
 const appCreated = "March 18, 2022"
 
 //go:embed web/*
@@ -335,8 +335,8 @@ func openFloatingApp(url string) {
 		}
 		for _, exe := range candidates {
 			if _, err := os.Stat(exe); err == nil {
-				// Launch crisp floating voice bar pinned on top.
-				_ = exec.Command(exe, "--app="+url, "--window-size=760,320", "--window-position=300,36").Start()
+				// Launch sleek mini floating voice capsule pinned on top (reference Win+H style).
+				_ = exec.Command(exe, "--app="+url, "--window-size=400,245", "--window-position=500,60").Start()
 				return
 			}
 		}

@@ -1,0 +1,89 @@
+name: Build & Release SpeakType (All OS + Android APK)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Run Go unit tests
+        run: go test -v ./...
+
+      - name: Build cross-platform desktop binaries
+        run: |
+          mkdir -p release_assets
+          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o release_assets/SpeakType-windows-amd64.exe .
+          GOOS=windows GOARCH=arm64 go build -ldflags="-s -w" -o release_assets/SpeakType-windows-arm64.exe .
+
+          for target in "linux amd64 linux" "linux arm64 linux" "darwin amd64 macos" "darwin arm64 macos"; do
+            set -- $target
+            GOOS=$1 GOARCH=$2
+            STAGE="stage_$3_$2"
+            mkdir -p "$STAGE"
+            GOOS=$GOOS GOARCH=$GOARCH go build -ldflags="-s -w" -o "$STAGE/speaktype" .
+            chmod 755 "$STAGE/speaktype"
+            cp README.md LICENSE "$STAGE/"
+            tar -czf "release_assets/SpeakType-$3-$2.tar.gz" -C "$STAGE" .
+            rm -rf "$STAGE"
+          done
+
+      - name: Smoke test Linux binary in CI
+        run: |
+          tar -xzf release_assets/SpeakType-linux-amd64.tar.gz -C /tmp
+          /tmp/speaktype -version
+          /tmp/speaktype -no-browser -port 48991 &
+          PID=$!
+          sleep 1
+          curl -fsS http://127.0.0.1:48991/api/status | grep -q '"os":"linux"'
+          curl -fsS -X POST http://127.0.0.1:48991/api/process \
+            -H 'Content-Type: application/json' \
+            -d '{"transcript":"create a login form","mode":"code","codeLang":"html","autoType":false}' | grep -q 'login-form'
+          kill $PID || true
+
+      - name: Set up Java 17 & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Sync Web UI assets and build + test Android APK
+        working-directory: android
+        run: |
+          mkdir -p app/src/main/assets/web
+          cp -r ../web/* app/src/main/assets/web/
+          gradle testDebugUnitTest assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../release_assets/SpeakType-android.apk
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release_assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release_assets/*
+          generate_release_notes: true

@@ -1,8 +1,11 @@
+const isAndroidApp = typeof window.SpeakTypeAndroid !== "undefined";
+
 const state = {
   mode: "dictate",
   listening: false,
   userStopped: true,
   expanded: false,
+  quickDrawerOpen: false,
   pinned: true,
   recognition: null,
   restartTimer: null,
@@ -25,7 +28,15 @@ const state = {
 
 const els = {
   micBtn: document.getElementById("micBtn"),
+  stateDot: document.getElementById("stateDot"),
+  miniTargetLabel: document.getElementById("miniTargetLabel"),
   micStatusText: document.getElementById("micStatusText"),
+  miniLivePreview: document.getElementById("miniLivePreview"),
+  quickLangBtn: document.getElementById("quickLangBtn"),
+  quickLangTag: document.getElementById("quickLangTag"),
+  quickModeTag: document.getElementById("quickModeTag"),
+  quickDrawer: document.getElementById("quickDrawer"),
+  closeQuickDrawerBtn: document.getElementById("closeQuickDrawerBtn"),
   eqBars: document.getElementById("eqBars"),
   liveInput: document.getElementById("liveInput"),
   manualForm: document.getElementById("manualForm"),
@@ -37,6 +48,7 @@ const els = {
   targetWindowBadge: document.getElementById("targetWindowBadge"),
   pinBtn: document.getElementById("pinBtn"),
   expandBtn: document.getElementById("expandBtn"),
+  closeBtn: document.getElementById("closeBtn"),
   settingsBtn: document.getElementById("settingsBtn"),
   outputEditor: document.getElementById("outputEditor"),
   resultLangBadge: document.getElementById("resultLangBadge"),
@@ -77,6 +89,7 @@ function loadSettings() {
   els.aiProvider.value = state.settings.aiProvider || "";
   els.aiKey.value = state.settings.aiKey || "";
   els.aiModel.value = state.settings.aiModel || "";
+  updateQuickTags();
 }
 
 function saveSettings() {
@@ -96,6 +109,13 @@ function saveSettings() {
       engine: els.engineSelect.value,
     })
   );
+  updateQuickTags();
+}
+
+function updateQuickTags() {
+  els.quickLangTag.textContent = els.speechLangSelect.value.toUpperCase();
+  const modeMap = { dictate: "TYPE", code: els.codeLangSelect.value.toUpperCase(), assistant: "CMD" };
+  els.quickModeTag.textContent = modeMap[state.mode] || "TYPE";
 }
 
 function showToast(msg) {
@@ -110,15 +130,42 @@ function enqueue(task) {
   return state.sendQueue;
 }
 
+function syncWindowSize() {
+  if (isAndroidApp) return;
+  try {
+    const maxH = Math.min(740, (window.screen?.availHeight || 780) - 52);
+    if (state.expanded) {
+      window.resizeTo(960, maxH);
+    } else if (state.quickDrawerOpen) {
+      window.resizeTo(480, 425);
+    } else {
+      window.resizeTo(400, 245);
+    }
+  } catch {}
+}
+
 function setExpanded(exp) {
   state.expanded = exp;
-  document.body.classList.toggle("compact-mode", !exp);
+  document.body.classList.toggle("mini-mode", !exp);
   els.expandBtn.classList.toggle("active", exp);
-  try {
-    const maxH = Math.min(720, (window.screen?.availHeight || 760) - 56);
-    if (exp) window.resizeTo(960, maxH);
-    else window.resizeTo(760, 320);
-  } catch {}
+  if (exp) {
+    state.quickDrawerOpen = true;
+    els.quickDrawer.classList.remove("hidden");
+  } else {
+    state.quickDrawerOpen = false;
+    els.quickDrawer.classList.add("hidden");
+  }
+  syncWindowSize();
+}
+
+function toggleQuickDrawer() {
+  if (state.expanded) {
+    setExpanded(false);
+    return;
+  }
+  state.quickDrawerOpen = !state.quickDrawerOpen;
+  els.quickDrawer.classList.toggle("hidden", !state.quickDrawerOpen);
+  syncWindowSize();
 }
 
 function setMode(mode) {
@@ -127,35 +174,49 @@ function setMode(mode) {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   });
   els.codeLangGroup.style.opacity = mode === "code" ? "1" : "0.55";
+  updateQuickTags();
   if (mode === "code" && !state.expanded) {
     setExpanded(true);
   }
 }
 
 async function refreshStatus() {
+  if (isAndroidApp) {
+    els.osBadge.textContent = "ANDROID";
+    els.miniTargetLabel.textContent = "Android Ready";
+    els.targetWindowBadge.textContent = "Android Overlay / Clipboard Ready";
+    return;
+  }
   try {
     const res = await fetch("/api/status");
     const data = await res.json();
     els.osBadge.textContent = `${data.os.toUpperCase()} (${data.arch})`;
-    els.targetWindowBadge.textContent = data.activeWindow
-      ? `Typing into: ${data.activeWindow}`
-      : "Preview Only (Click Notepad / VS Code to type there)";
+    if (data.activeWindow) {
+      els.miniTargetLabel.textContent = data.activeWindow;
+      els.targetWindowBadge.textContent = `Typing into: ${data.activeWindow}`;
+    } else {
+      els.miniTargetLabel.textContent = "Preview";
+      els.targetWindowBadge.textContent = "Preview Only (Click Notepad / VS Code to type there)";
+    }
   } catch {}
 }
 
 function connectEvents() {
+  if (isAndroidApp) return;
   const ev = new EventSource("/api/events");
   ev.addEventListener("toggle_mic", () => toggleListening());
 
   ev.addEventListener("native_interim", (e) => {
     const text = JSON.parse(e.data);
     els.liveInput.value = text;
+    els.miniLivePreview.textContent = text;
     els.eqBars.classList.add("speaking");
   });
 
   ev.addEventListener("native_final", (e) => {
     const text = JSON.parse(e.data);
     els.liveInput.value = text;
+    els.miniLivePreview.textContent = text;
     els.eqBars.classList.remove("speaking");
     enqueue(() => processTranscript(text, 0));
   });
@@ -165,8 +226,23 @@ function connectEvents() {
   });
 }
 
+// Called from native Android SpeechRecognizer bridge
+window.onAndroidSpeechResult = function (text, isFinal) {
+  els.liveInput.value = text;
+  els.miniLivePreview.textContent = text;
+  if (isFinal) {
+    enqueue(() => processTranscript(text, 0));
+  }
+};
+
+window.onAndroidSpeechState = function (active, msg) {
+  state.userStopped = !active;
+  setListeningVisual(active);
+  if (msg) showToast(msg);
+};
+
 function streamStableWords(interimText) {
-  if (!state.settings.liveStream || !els.autoTypeToggle.checked || state.mode !== "dictate") return;
+  if (isAndroidApp || !state.settings.liveStream || !els.autoTypeToggle.checked || state.mode !== "dictate") return;
   if (!els.speechLangSelect.value.startsWith("en")) return;
 
   const words = interimText.trim().split(/\s+/).filter(Boolean);
@@ -175,7 +251,6 @@ function streamStableWords(interimText) {
     return;
   }
 
-  // Stream words that stayed unchanged (leave trailing 1 word buffered for ASR accuracy).
   const safeLimit = words.length - 1;
   let stableTo = state.committedLiveWords;
   for (let i = state.committedLiveWords; i < safeLimit; i++) {
@@ -202,10 +277,9 @@ function streamStableWords(interimText) {
 
 function scheduleSilenceFlush() {
   clearTimeout(state.silenceFlushTimer);
-  if (!state.settings.liveStream || state.mode !== "dictate" || !els.autoTypeToggle.checked) return;
+  if (isAndroidApp || !state.settings.liveStream || state.mode !== "dictate" || !els.autoTypeToggle.checked) return;
   if (!els.speechLangSelect.value.startsWith("en")) return;
 
-  // If user pauses for 400ms without Chrome firing isFinal yet, stream the buffered words immediately.
   state.silenceFlushTimer = setTimeout(() => {
     const text = state.pendingInterim.trim();
     if (!text) return;
@@ -240,38 +314,53 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
 
   setProcessingVisual(true);
   try {
-    const res = await fetch("/api/process", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        transcript: payloadText,
-        speechLang: els.speechLangSelect.value,
-        mode: state.mode,
-        codeLang: els.codeLangSelect.value,
-        autoType: els.autoTypeToggle.checked,
-        fastPaste: state.settings.fastPaste,
-        autoTranslate: state.settings.autoTranslate,
-        isStreamTail: alreadyStreamedWords > 0,
-        aiProvider: state.settings.aiProvider,
-        aiKey: state.settings.aiKey,
-        aiModel: state.settings.aiModel,
-      }),
-    });
-    const data = await res.json();
-    const out = data.result;
+    let data;
+    if (isAndroidApp) {
+      const raw = window.SpeakTypeAndroid.processTranscript(
+        payloadText,
+        els.speechLangSelect.value,
+        state.mode,
+        els.codeLangSelect.value,
+        els.autoTypeToggle.checked
+      );
+      data = JSON.parse(raw);
+    } else {
+      const res = await fetch("/api/process", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: payloadText,
+          speechLang: els.speechLangSelect.value,
+          mode: state.mode,
+          codeLang: els.codeLangSelect.value,
+          autoType: els.autoTypeToggle.checked,
+          fastPaste: state.settings.fastPaste,
+          autoTranslate: state.settings.autoTranslate,
+          isStreamTail: alreadyStreamedWords > 0,
+          aiProvider: state.settings.aiProvider,
+          aiKey: state.settings.aiKey,
+          aiModel: state.settings.aiModel,
+        }),
+      });
+      data = await res.json();
+    }
 
+    const out = data.result;
     if (out.kind === "code") {
       if (!state.expanded) setExpanded(true);
       els.outputEditor.value = out.output;
       els.resultLangBadge.textContent = (out.detectedCodeLang || "code").toUpperCase();
+      els.miniLivePreview.textContent = `Generated ${(out.detectedCodeLang || "code").toUpperCase()} code`;
     } else if (out.kind === "text") {
       els.outputEditor.value = els.outputEditor.value
         ? `${els.outputEditor.value.trimEnd()} ${out.output}`
         : out.output;
       els.resultLangBadge.textContent = "VOICE TYPE";
+      els.miniLivePreview.textContent = out.output;
     } else {
       els.resultLangBadge.textContent = out.kind.toUpperCase();
       els.outputEditor.value = data.assistantMessage || out.output;
+      els.miniLivePreview.textContent = data.assistantMessage || out.output;
     }
 
     els.resultSourceBadge.textContent = out.source || "builtin-engine";
@@ -287,7 +376,7 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
 
     addHistory(clean, els.outputEditor.value);
   } catch {
-    showToast("Backend connection error");
+    showToast("Processing error");
   } finally {
     setProcessingVisual(false);
   }
@@ -312,12 +401,15 @@ function setListeningVisual(active) {
   els.micBtn.classList.remove("processing");
   els.eqBars.classList.remove("processing");
   els.micStatusText.classList.remove("processing");
+  els.stateDot.classList.remove("processing");
+
   els.micBtn.classList.toggle("active", active);
   els.eqBars.classList.toggle("active", active);
+  els.stateDot.classList.toggle("listening", active);
   if (!active) els.eqBars.classList.remove("speaking");
   els.micStatusText.classList.toggle("listening", active);
   els.micStatusText.textContent = active
-    ? (els.engineSelect.value === "native" ? "Listening (Offline)" : `Listening (${els.speechLangSelect.value})`)
+    ? (els.engineSelect.value === "native" ? "Listening" : els.speechLangSelect.value)
     : "Ready";
 }
 
@@ -327,12 +419,15 @@ function setProcessingVisual(processing) {
     els.micBtn.classList.add("processing");
     els.eqBars.classList.remove("active");
     els.eqBars.classList.add("processing");
+    els.stateDot.classList.remove("listening");
+    els.stateDot.classList.add("processing");
     els.micStatusText.classList.remove("listening");
     els.micStatusText.classList.add("processing");
     els.micStatusText.textContent = "Processing...";
   } else {
     els.micBtn.classList.remove("processing");
     els.eqBars.classList.remove("processing");
+    els.stateDot.classList.remove("processing");
     els.micStatusText.classList.remove("processing");
     setListeningVisual(!state.userStopped);
   }
@@ -355,13 +450,8 @@ function createRecognition() {
     setListeningVisual(true);
   };
 
-  rec.onspeechstart = () => {
-    els.eqBars.classList.add("speaking");
-  };
-
-  rec.onspeechend = () => {
-    els.eqBars.classList.remove("speaking");
-  };
+  rec.onspeechstart = () => { els.eqBars.classList.add("speaking"); };
+  rec.onspeechend = () => { els.eqBars.classList.remove("speaking"); };
 
   rec.onresult = (event) => {
     els.eqBars.classList.add("speaking");
@@ -372,6 +462,7 @@ function createRecognition() {
         clearTimeout(state.silenceFlushTimer);
         const finalText = res[0].transcript;
         els.liveInput.value = finalText;
+        els.miniLivePreview.textContent = finalText;
         const streamed = state.committedLiveWords;
         state.committedLiveWords = 0;
         state.lastInterimWords = [];
@@ -384,6 +475,7 @@ function createRecognition() {
     if (interim) {
       state.pendingInterim = interim;
       els.liveInput.value = interim;
+      els.miniLivePreview.textContent = interim;
       streamStableWords(interim);
       scheduleSilenceFlush();
     }
@@ -391,22 +483,20 @@ function createRecognition() {
 
   rec.onerror = (event) => {
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-      showToast("Microphone permission denied. Allow mic or use Windows Offline Speech.");
+      showToast("Microphone permission denied.");
       stopListening();
       return;
     }
     if (event.error === "network") {
-      showToast("Browser speech network unavailable — switching to Windows Offline Speech.");
+      showToast("Switching to Offline Speech...");
       els.engineSelect.value = "native";
       stopListening();
       setTimeout(startListening, 150);
     }
-    // For "no-speech" or "aborted", keep state.userStopped = false so onend restarts seamlessly.
   };
 
   rec.onend = () => {
     clearTimeout(state.silenceFlushTimer);
-    // Flush any uncommitted interim speech before restarting so zero words are dropped!
     if (state.pendingInterim.trim()) {
       const leftover = state.pendingInterim.trim();
       const streamed = state.committedLiveWords;
@@ -420,12 +510,10 @@ function createRecognition() {
       clearTimeout(state.restartTimer);
       state.restartTimer = setTimeout(() => {
         if (state.userStopped) return;
-        // Recreate a fresh SpeechRecognition instance so Chrome never gets stuck in InvalidStateError.
         state.recognition = createRecognition();
         if (state.recognition) {
-          try {
-            state.recognition.start();
-          } catch {
+          try { state.recognition.start(); }
+          catch {
             setTimeout(() => {
               if (!state.userStopped && state.recognition) {
                 try { state.recognition.start(); } catch {}
@@ -447,11 +535,17 @@ async function startListening() {
   state.userStopped = false;
   clearTimeout(state.restartTimer);
 
+  if (isAndroidApp) {
+    window.SpeakTypeAndroid.startListening(els.speechLangSelect.value);
+    setListeningVisual(true);
+    return;
+  }
+
   if (els.engineSelect.value === "native") {
     const res = await fetch("/api/native-speech/start", { method: "POST" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      showToast(err.error || "Could not start Windows Offline Speech");
+      showToast(err.error || "Could not start Offline Speech");
       state.userStopped = true;
       return;
     }
@@ -474,6 +568,10 @@ function stopListening() {
   clearTimeout(state.restartTimer);
   clearTimeout(state.silenceFlushTimer);
   setListeningVisual(false);
+  if (isAndroidApp) {
+    window.SpeakTypeAndroid.stopListening();
+    return;
+  }
   if (state.recognition) {
     try { state.recognition.stop(); } catch {}
   }
@@ -487,12 +585,18 @@ function toggleListening() {
 
 // Event bindings
 els.micBtn.addEventListener("click", toggleListening);
+els.quickLangBtn.addEventListener("click", toggleQuickDrawer);
+els.closeQuickDrawerBtn.addEventListener("click", toggleQuickDrawer);
 
 document.querySelectorAll(".mode-tab").forEach((btn) => {
   btn.addEventListener("click", () => setMode(btn.dataset.mode));
 });
 
 els.pinBtn.addEventListener("click", async () => {
+  if (isAndroidApp) {
+    window.SpeakTypeAndroid.toggleFloatingBubble();
+    return;
+  }
   state.pinned = !state.pinned;
   els.pinBtn.classList.toggle("active", state.pinned);
   await fetch("/api/pin", {
@@ -500,14 +604,22 @@ els.pinBtn.addEventListener("click", async () => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pinned: state.pinned }),
   });
-  showToast(state.pinned ? "Pinned on top of all windows" : "Unpinned");
+  showToast(state.pinned ? "Always on Top" : "Unpinned");
 });
 
 els.expandBtn.addEventListener("click", () => setExpanded(!state.expanded));
 
+els.closeBtn.addEventListener("click", () => {
+  if (state.expanded) {
+    setExpanded(false);
+    return;
+  }
+  if (!isAndroidApp) window.close();
+});
+
 els.speechLangSelect.addEventListener("change", () => {
   saveSettings();
-  if (!state.userStopped && els.engineSelect.value === "browser") {
+  if (!state.userStopped && (isAndroidApp || els.engineSelect.value === "browser")) {
     stopListening();
     setTimeout(startListening, 120);
   }
@@ -536,6 +648,7 @@ document.querySelectorAll(".chip").forEach((chip) => {
     else setMode("code");
     if (chip.dataset.lang) els.codeLangSelect.value = chip.dataset.lang;
     els.liveInput.value = chip.dataset.prompt;
+    els.miniLivePreview.textContent = chip.dataset.prompt;
     enqueue(() => processTranscript(chip.dataset.prompt, 0));
   });
 });
@@ -543,6 +656,11 @@ document.querySelectorAll(".chip").forEach((chip) => {
 els.typeNowBtn.addEventListener("click", async () => {
   const text = els.outputEditor.value;
   if (!text) return;
+  if (isAndroidApp) {
+    window.SpeakTypeAndroid.copyText(text);
+    showToast("Copied for Android paste");
+    return;
+  }
   const res = await fetch("/api/type", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -562,6 +680,7 @@ els.copyBtn.addEventListener("click", async () => {
 els.clearBtn.addEventListener("click", () => {
   els.liveInput.value = "";
   els.outputEditor.value = "";
+  els.miniLivePreview.textContent = "Tap mic or Ctrl+Alt+V to talk...";
 });
 
 els.quickCopyBtn.addEventListener("click", async () => {
@@ -574,6 +693,7 @@ els.quickCopyBtn.addEventListener("click", async () => {
 els.quickClearBtn.addEventListener("click", () => {
   els.liveInput.value = "";
   els.outputEditor.value = "";
+  els.miniLivePreview.textContent = "Tap mic or Ctrl+Alt+V to talk...";
 });
 
 els.settingsBtn.addEventListener("click", () => els.settingsModal.classList.remove("hidden"));
@@ -587,5 +707,7 @@ els.saveSettingsBtn.addEventListener("click", () => {
 loadSettings();
 setMode("dictate");
 refreshStatus();
-setInterval(refreshStatus, 1800);
-connectEvents();
+if (!isAndroidApp) {
+  setInterval(refreshStatus, 1800);
+  connectEvents();
+}
