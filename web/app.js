@@ -6,7 +6,9 @@ const state = {
   userStopped: true,
   expanded: false,
   quickDrawerOpen: false,
+  settingsOpen: false,
   pinned: true,
+  lastCodeLang: "txt",
   recognition: null,
   restartTimer: null,
   silenceFlushTimer: null,
@@ -23,6 +25,7 @@ const state = {
     continuous: true,
     liveStream: true,
     autoTranslate: true,
+    soundCue: true,
   },
 };
 
@@ -55,6 +58,7 @@ const els = {
   resultSourceBadge: document.getElementById("resultSourceBadge"),
   translatedBadge: document.getElementById("translatedBadge"),
   typeNowBtn: document.getElementById("typeNowBtn"),
+  saveFileBtn: document.getElementById("saveFileBtn"),
   copyBtn: document.getElementById("copyBtn"),
   clearBtn: document.getElementById("clearBtn"),
   quickCopyBtn: document.getElementById("quickCopyBtn"),
@@ -68,6 +72,7 @@ const els = {
   autoTranslateToggle: document.getElementById("autoTranslateToggle"),
   fastPasteToggle: document.getElementById("fastPasteToggle"),
   continuousToggle: document.getElementById("continuousToggle"),
+  soundCueToggle: document.getElementById("soundCueToggle"),
   aiProvider: document.getElementById("aiProvider"),
   aiKey: document.getElementById("aiKey"),
   aiModel: document.getElementById("aiModel"),
@@ -86,6 +91,7 @@ function loadSettings() {
   els.autoTranslateToggle.checked = state.settings.autoTranslate !== false;
   els.fastPasteToggle.checked = state.settings.fastPaste !== false;
   els.continuousToggle.checked = state.settings.continuous !== false;
+  els.soundCueToggle.checked = state.settings.soundCue !== false;
   els.aiProvider.value = state.settings.aiProvider || "";
   els.aiKey.value = state.settings.aiKey || "";
   els.aiModel.value = state.settings.aiModel || "";
@@ -97,6 +103,7 @@ function saveSettings() {
   state.settings.autoTranslate = els.autoTranslateToggle.checked;
   state.settings.fastPaste = els.fastPasteToggle.checked;
   state.settings.continuous = els.continuousToggle.checked;
+  state.settings.soundCue = els.soundCueToggle.checked;
   state.settings.aiProvider = els.aiProvider.value;
   state.settings.aiKey = els.aiKey.value.trim();
   state.settings.aiModel = els.aiModel.value.trim();
@@ -136,11 +143,34 @@ function syncWindowSize() {
     const maxH = Math.min(740, (window.screen?.availHeight || 780) - 52);
     if (state.expanded) {
       window.resizeTo(960, maxH);
+    } else if (state.settingsOpen) {
+      window.resizeTo(500, Math.min(580, maxH));
     } else if (state.quickDrawerOpen) {
-      window.resizeTo(480, 425);
+      window.resizeTo(480, 445);
     } else {
       window.resizeTo(400, 245);
     }
+  } catch {}
+}
+
+function playChime(isStart) {
+  if (!state.settings.soundCue) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(isStart ? 660 : 440, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(isStart ? 880 : 330, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.1);
+    setTimeout(() => ctx.close().catch(() => {}), 150);
   } catch {}
 }
 
@@ -175,9 +205,6 @@ function setMode(mode) {
   });
   els.codeLangGroup.style.opacity = mode === "code" ? "1" : "0.55";
   updateQuickTags();
-  if (mode === "code" && !state.expanded) {
-    setExpanded(true);
-  }
 }
 
 async function refreshStatus() {
@@ -241,12 +268,33 @@ window.onAndroidSpeechState = function (active, msg) {
   if (msg) showToast(msg);
 };
 
+const COMMAND_PREFIXES = new Set([
+  "open", "launch", "google", "search", "undo", "redo", "delete",
+  "select", "copy", "paste", "cut", "save", "press", "hit", "volume",
+  "increase", "decrease", "mute", "take", "screenshot", "lock", "what", "tell", "toggle", "comment",
+]);
+
+function applyInlinePunctuation(chunk) {
+  return chunk
+    .replace(/\bcomma\b/gi, ",")
+    .replace(/\b(period|full stop)\b/gi, ".")
+    .replace(/\bquestion mark\b/gi, "?")
+    .replace(/\bexclamation (mark|point)\b/gi, "!")
+    .replace(/\b(new line|next line)\b/gi, "\n")
+    .replace(/\s+([.,?!])/g, "$1");
+}
+
 function streamStableWords(interimText) {
   if (isAndroidApp || !state.settings.liveStream || !els.autoTypeToggle.checked || state.mode !== "dictate") return;
   if (!els.speechLangSelect.value.startsWith("en")) return;
 
   const words = interimText.trim().split(/\s+/).filter(Boolean);
   if (words.length < 2) {
+    state.lastInterimWords = words;
+    return;
+  }
+  // Hold off streaming if the phrase starts with a voice command keyword so commands never type into docs.
+  if (state.committedLiveWords === 0 && COMMAND_PREFIXES.has(words[0].toLowerCase())) {
     state.lastInterimWords = words;
     return;
   }
@@ -262,7 +310,7 @@ function streamStableWords(interimText) {
   }
 
   if (stableTo > state.committedLiveWords) {
-    const chunk = words.slice(state.committedLiveWords, stableTo).join(" ") + " ";
+    const chunk = applyInlinePunctuation(words.slice(state.committedLiveWords, stableTo).join(" ")) + " ";
     state.committedLiveWords = stableTo;
     enqueue(() =>
       fetch("/api/stream-type", {
@@ -284,8 +332,11 @@ function scheduleSilenceFlush() {
     const text = state.pendingInterim.trim();
     if (!text) return;
     const words = text.split(/\s+/).filter(Boolean);
+    if (state.committedLiveWords === 0 && words.length > 0 && COMMAND_PREFIXES.has(words[0].toLowerCase())) {
+      return;
+    }
     if (words.length > state.committedLiveWords) {
-      const chunk = words.slice(state.committedLiveWords).join(" ") + " ";
+      const chunk = applyInlinePunctuation(words.slice(state.committedLiveWords).join(" ")) + " ";
       state.committedLiveWords = words.length;
       enqueue(() =>
         fetch("/api/stream-type", {
@@ -296,6 +347,21 @@ function scheduleSilenceFlush() {
       );
     }
   }, 400);
+}
+
+async function translateAndroidIfNeeded(text, speechLang) {
+  if (!state.settings.autoTranslate || !speechLang || speechLang.toLowerCase().startsWith("en")) {
+    return { text, translatedFrom: "" };
+  }
+  try {
+    const base = speechLang.split("-")[0];
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(base)}|en`;
+    const res = await fetch(url);
+    const json = await res.json();
+    const t = json?.responseData?.translatedText?.trim();
+    if (t) return { text: t, translatedFrom: speechLang };
+  } catch {}
+  return { text, translatedFrom: "" };
 }
 
 async function processTranscript(transcript, alreadyStreamedWords = 0) {
@@ -316,14 +382,18 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
   try {
     let data;
     if (isAndroidApp) {
+      const tr = await translateAndroidIfNeeded(payloadText, els.speechLangSelect.value);
       const raw = window.SpeakTypeAndroid.processTranscript(
-        payloadText,
+        tr.text,
         els.speechLangSelect.value,
         state.mode,
         els.codeLangSelect.value,
         els.autoTypeToggle.checked
       );
       data = JSON.parse(raw);
+      if (tr.translatedFrom && data?.result) {
+        data.result.translatedFrom = tr.translatedFrom;
+      }
     } else {
       const res = await fetch("/api/process", {
         method: "POST",
@@ -348,9 +418,10 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
     const out = data.result;
     if (out.kind === "code") {
       if (!state.expanded) setExpanded(true);
+      state.lastCodeLang = out.detectedCodeLang || "txt";
       els.outputEditor.value = out.output;
-      els.resultLangBadge.textContent = (out.detectedCodeLang || "code").toUpperCase();
-      els.miniLivePreview.textContent = `Generated ${(out.detectedCodeLang || "code").toUpperCase()} code`;
+      els.resultLangBadge.textContent = state.lastCodeLang.toUpperCase();
+      els.miniLivePreview.textContent = `Generated ${state.lastCodeLang.toUpperCase()} code`;
     } else if (out.kind === "text") {
       els.outputEditor.value = els.outputEditor.value
         ? `${els.outputEditor.value.trimEnd()} ${out.output}`
@@ -536,19 +607,25 @@ async function startListening() {
   clearTimeout(state.restartTimer);
 
   if (isAndroidApp) {
+    playChime(true);
     window.SpeakTypeAndroid.startListening(els.speechLangSelect.value);
     setListeningVisual(true);
     return;
   }
 
   if (els.engineSelect.value === "native") {
-    const res = await fetch("/api/native-speech/start", { method: "POST" });
+    const res = await fetch("/api/native-speech/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang: els.speechLangSelect.value }),
+    });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       showToast(err.error || "Could not start Offline Speech");
       state.userStopped = true;
       return;
     }
+    playChime(true);
     setListeningVisual(true);
     return;
   }
@@ -559,15 +636,18 @@ async function startListening() {
     return startListening();
   }
   try {
+    playChime(true);
     state.recognition.start();
   } catch {}
 }
 
 function stopListening() {
+  const wasActive = !state.userStopped;
   state.userStopped = true;
   clearTimeout(state.restartTimer);
   clearTimeout(state.silenceFlushTimer);
   setListeningVisual(false);
+  if (wasActive) playChime(false);
   if (isAndroidApp) {
     window.SpeakTypeAndroid.stopListening();
     return;
@@ -594,7 +674,15 @@ document.querySelectorAll(".mode-tab").forEach((btn) => {
 
 els.pinBtn.addEventListener("click", async () => {
   if (isAndroidApp) {
-    window.SpeakTypeAndroid.toggleFloatingBubble();
+    if (typeof window.SpeakTypeAndroid.toggleFloatingBubbleConfig === "function") {
+      window.SpeakTypeAndroid.toggleFloatingBubbleConfig(
+        els.speechLangSelect.value,
+        state.mode,
+        els.codeLangSelect.value
+      );
+    } else {
+      window.SpeakTypeAndroid.toggleFloatingBubble();
+    }
     return;
   }
   state.pinned = !state.pinned;
@@ -671,6 +759,39 @@ els.typeNowBtn.addEventListener("click", async () => {
   else showToast(data.error || "Failed to type");
 });
 
+els.saveFileBtn.addEventListener("click", () => {
+  const content = els.outputEditor.value;
+  if (!content) return;
+  const extMap = {
+    html: "html", webapp: "html", css: "css", javascript: "js",
+    typescript: "ts", python: "py", go: "go", rust: "rs",
+    java: "java", cpp: "cpp", sql: "sql", shell: "sh",
+  };
+  const ext = extMap[state.lastCodeLang] || "txt";
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `speaktype-output.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  showToast(`Saved speaktype-output.${ext}`);
+});
+
+document.querySelectorAll("[data-shortcut]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (isAndroidApp) {
+      showToast("Desktop shortcut mode only");
+      return;
+    }
+    const action = btn.dataset.shortcut;
+    await fetch("/api/shortcut", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+  });
+});
+
 els.copyBtn.addEventListener("click", async () => {
   if (!els.outputEditor.value) return;
   await navigator.clipboard.writeText(els.outputEditor.value);
@@ -696,11 +817,23 @@ els.quickClearBtn.addEventListener("click", () => {
   els.miniLivePreview.textContent = "Tap mic or Ctrl+Alt+V to talk...";
 });
 
-els.settingsBtn.addEventListener("click", () => els.settingsModal.classList.remove("hidden"));
-els.closeSettingsBtn.addEventListener("click", () => els.settingsModal.classList.add("hidden"));
+function openSettings() {
+  state.settingsOpen = true;
+  els.settingsModal.classList.remove("hidden");
+  syncWindowSize();
+}
+
+function closeSettings() {
+  state.settingsOpen = false;
+  els.settingsModal.classList.add("hidden");
+  syncWindowSize();
+}
+
+els.settingsBtn.addEventListener("click", openSettings);
+els.closeSettingsBtn.addEventListener("click", closeSettings);
 els.saveSettingsBtn.addEventListener("click", () => {
   saveSettings();
-  els.settingsModal.classList.add("hidden");
+  closeSettings();
   showToast("Preferences saved");
 });
 

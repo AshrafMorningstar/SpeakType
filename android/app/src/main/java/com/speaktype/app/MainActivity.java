@@ -215,6 +215,11 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void toggleFloatingBubble() {
+            toggleFloatingBubbleConfig(activeLang, "dictate", "auto");
+        }
+
+        @JavascriptInterface
+        public void toggleFloatingBubbleConfig(String lang, String mode, String codeLang) {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(MainActivity.this)) {
                     Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -224,6 +229,9 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 Intent svc = new Intent(MainActivity.this, FloatingMicService.class);
+                svc.putExtra("speechLang", lang);
+                svc.putExtra("mode", mode);
+                svc.putExtra("codeLang", codeLang);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(svc);
                 } else {

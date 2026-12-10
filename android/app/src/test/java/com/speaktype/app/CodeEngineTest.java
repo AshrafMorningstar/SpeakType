@@ -39,4 +39,13 @@ public class CodeEngineTest {
         assertEquals("text", inner.getString("kind"));
         assertEquals("Hello, world?", inner.getString("output"));
     }
+
+    @Test
+    public void generatesSqlTableAndAssistantIntent() throws Exception {
+        JSONObject sql = CodeEngine.process("create table users", "en-IN", "code", "sql");
+        assertTrue(sql.getJSONObject("result").getString("output").contains("CREATE TABLE IF NOT EXISTS users"));
+
+        JSONObject asst = CodeEngine.process("google golang tutorials", "en-US", "assistant", "auto");
+        assertEquals("google_search", asst.getJSONObject("result").getString("action"));
+    }
 }

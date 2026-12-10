@@ -124,10 +124,18 @@
         </div>
       </div>
 
-      <label class="auto-pill">
-        <input type="checkbox" id="autoTypeToggle" checked />
-        <span>Auto-Type into Active App</span>
-      </label>
+      <div class="drawer-bottom-row">
+        <label class="auto-pill">
+          <input type="checkbox" id="autoTypeToggle" checked />
+          <span>Auto-Type into Active App</span>
+        </label>
+        <div class="shortcut-bar" id="shortcutBar">
+          <button type="button" class="mini-action-btn" data-shortcut="undo" title="Undo (Ctrl+Z)">Undo</button>
+          <button type="button" class="mini-action-btn" data-shortcut="enter" title="New Line (Enter)">Enter</button>
+          <button type="button" class="mini-action-btn" data-shortcut="delete_word" title="Delete Last Word">Del Word</button>
+          <button type="button" class="mini-action-btn" data-shortcut="save" title="Save (Ctrl+S)">Save</button>
+        </div>
+      </div>
     </section>
 
     <!-- Full Expandable Code Studio -->
@@ -174,6 +182,7 @@
         </div>
         <div class="output-actions">
           <button type="button" class="action-btn" id="typeNowBtn">Type Into Active App</button>
+          <button type="button" class="action-btn" id="saveFileBtn">Save File</button>
           <button type="button" class="action-btn" id="copyBtn">Copy</button>
           <button type="button" class="action-btn" id="clearBtn">Clear</button>
         </div>
@@ -189,7 +198,7 @@
       <div class="history-strip" id="historyStrip"></div>
 
       <footer class="app-footer">
-        <span>SpeakType v2.5.0 &bull; Created March 18, 2022 &bull; Windows / macOS / Linux / Android</span>
+        <span>SpeakType v2.6.0 &bull; Created March 18, 2022 &bull; Windows / macOS / Linux / Android</span>
         <span id="osBadge"></span>
       </footer>
     </section>
@@ -219,6 +228,17 @@
           <input type="checkbox" id="continuousToggle" checked />
           <span>Never auto-pause (keep microphone running continuously)</span>
         </label>
+        <label class="toggle">
+          <input type="checkbox" id="soundCueToggle" checked />
+          <span>Soft audio chime on Mic Start / Stop</span>
+        </label>
+
+        <div class="tips-box">
+          <strong>Voice Shortcuts &amp; Examples (No API Key Needed)</strong>
+          <span>Dictation: <em>"hello comma new line how are you question mark"</em></span>
+          <span>Commands: <em>"open notepad"</em>, <em>"undo that"</em>, <em>"delete word"</em>, <em>"save file"</em></span>
+          <span>Code Mode: <em>"create a login form"</em>, <em>"validate email"</em>, <em>"todo app"</em></span>
+        </div>
 
         <hr class="sep" />
         <p class="help-text">Optional Cloud / Local Code Model (leave blank for built-in offline engine):</p>

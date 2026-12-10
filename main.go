@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"flag"
@@ -11,8 +12,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"speaktype/internal/codeengine"
@@ -20,7 +23,7 @@ import (
 	"speaktype/internal/speech"
 )
 
-const appVersion = "2.5.0"
+const appVersion = "2.6.0"
 const appCreated = "March 18, 2022"
 
 //go:embed web/*
@@ -74,6 +77,13 @@ func main() {
 
 	if *showVersion {
 		fmt.Printf("SpeakType v%s (Created %s)\n", appVersion, appCreated)
+		return
+	}
+
+	// Single-instance reuse: if SpeakType is already running on the requested port, open its window and exit.
+	existingURL := fmt.Sprintf("http://127.0.0.1:%d", *port)
+	if !*noBrowser && isSpeakTypeAlive(existingURL) {
+		openFloatingApp(existingURL)
 		return
 	}
 
@@ -170,7 +180,12 @@ func main() {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		var req struct {
+			Lang string `json:"lang"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
 		err := nativeSpeech.Start(
+			req.Lang,
 			func(text string, isFinal bool) {
 				if isFinal {
 					hub.broadcast("native_final", text)
@@ -315,7 +330,29 @@ func main() {
 	}
 
 	srv := &http.Server{Handler: mux}
-	log.Fatal(srv.Serve(ln))
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		nativeSpeech.Stop()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}()
+
+	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+}
+
+func isSpeakTypeAlive(baseURL string) bool {
+	c := &http.Client{Timeout: 350 * time.Millisecond}
+	resp, err := c.Get(baseURL + "/api/status")
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {

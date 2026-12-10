@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -27,21 +28,34 @@ func (n *NativeListener) IsRunning() bool {
 	return n.running
 }
 
-func (n *NativeListener) Start(onText func(text string, isFinal bool), onError func(err string)) error {
+var safeCultureRe = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$`)
+
+func (n *NativeListener) Start(lang string, onText func(text string, isFinal bool), onError func(err string)) error {
 	n.mu.Lock()
 	if n.running {
 		n.mu.Unlock()
 		return nil
 	}
-	script := `
+	culture := "en-US"
+	if safeCultureRe.MatchString(strings.TrimSpace(lang)) {
+		culture = strings.TrimSpace(lang)
+	}
+
+	script := fmt.Sprintf(`
 try {
     Add-Type -AssemblyName System.Speech
-    $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+    $rec = $null
+    try {
+        $ci = [System.Globalization.CultureInfo]::GetCultureInfo("%s")
+        $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($ci)
+    } catch {
+        $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+    }
     $rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
     $rec.SetInputToDefaultAudioDevice()
     $rec.InitialSilenceTimeout = [TimeSpan]::Zero
     $rec.BabbleTimeout = [TimeSpan]::Zero
-    $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
+    $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(280)
     Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
         $t = $EventArgs.Result.Text
         if ($t) { [Console]::Out.WriteLine("INTERIM:" + $t); [Console]::Out.Flush() }
@@ -59,7 +73,8 @@ try {
     [Console]::Error.Flush()
     exit 1
 }
-`
+`, culture)
+
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

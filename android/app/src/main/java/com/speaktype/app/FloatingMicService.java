@@ -1,5 +1,6 @@
 package com.speaktype.app;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -8,6 +9,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -26,6 +28,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 
@@ -42,6 +47,25 @@ public class FloatingMicService extends Service {
     private TextView micBtn;
     private TextView statusLabel;
     private boolean recording = false;
+    private String speechLang = "en-IN";
+    private String mode = "dictate";
+    private String codeLang = "auto";
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            String l = intent.getStringExtra("speechLang");
+            String m = intent.getStringExtra("mode");
+            String c = intent.getStringExtra("codeLang");
+            if (l != null && !l.isEmpty()) speechLang = l;
+            if (m != null && !m.isEmpty()) mode = m;
+            if (c != null && !c.isEmpty()) codeLang = c;
+            if (statusLabel != null && !recording) {
+                statusLabel.setText("Ready • " + speechLang.toUpperCase());
+            }
+        }
+        return START_STICKY;
+    }
 
     @Override
     public void onCreate() {
@@ -62,7 +86,11 @@ public class FloatingMicService extends Service {
                     .setContentText("Tap the floating capsule to speak anywhere")
                     .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                     .build();
-            startForeground(101, n);
+            try {
+                startForeground(101, n);
+            } catch (SecurityException ignored) {
+                // Mic permission not yet granted; user will be prompted from MainActivity.
+            }
         }
     }
 
@@ -171,16 +199,24 @@ public class FloatingMicService extends Service {
     }
 
     private void toggleVoice() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Grant Microphone permission in SpeakType app first", Toast.LENGTH_SHORT).show();
+            Intent openMain = new Intent(this, MainActivity.class);
+            openMain.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(openMain);
+            return;
+        }
         if (recording) {
             recording = false;
             if (speechRecognizer != null) speechRecognizer.stopListening();
             setMicDrawable("#2410B981", "#10B981");
-            statusLabel.setText("Ready • SpeakType");
+            statusLabel.setText("Ready • " + speechLang.toUpperCase());
             return;
         }
         recording = true;
         setMicDrawable("#EF4444", "#FCA5A5");
-        statusLabel.setText("Listening...");
+        statusLabel.setText("Listening (" + speechLang + ")...");
         if (speechRecognizer != null) speechRecognizer.destroy();
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
         speechRecognizer.setRecognitionListener(new RecognitionListener() {
@@ -194,7 +230,7 @@ public class FloatingMicService extends Service {
             public void onError(int error) {
                 recording = false;
                 setMicDrawable("#2410B981", "#10B981");
-                statusLabel.setText("Ready • SpeakType");
+                statusLabel.setText("Ready • " + speechLang.toUpperCase());
             }
 
             @Override
@@ -202,13 +238,16 @@ public class FloatingMicService extends Service {
                 recording = false;
                 ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
-                    String text = matches.get(0);
-                    statusLabel.setText(text);
+                    String spoken = matches.get(0);
+                    JSONObject processed = CodeEngine.process(spoken, speechLang, mode, codeLang);
+                    JSONObject inner = processed.optJSONObject("result");
+                    String out = inner != null ? inner.optString("output", spoken) : spoken;
+                    statusLabel.setText(spoken);
                     ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
-                        cm.setPrimaryClip(ClipData.newPlainText("SpeakType", text));
+                        cm.setPrimaryClip(ClipData.newPlainText("SpeakType", out));
                     }
-                    Toast.makeText(FloatingMicService.this, "Copied: " + text, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(FloatingMicService.this, "Copied: " + spoken, Toast.LENGTH_SHORT).show();
                 }
                 setMicDrawable("#2410B981", "#10B981");
             }
@@ -226,7 +265,7 @@ public class FloatingMicService extends Service {
 
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN");
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLang);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         speechRecognizer.startListening(i);
     }
