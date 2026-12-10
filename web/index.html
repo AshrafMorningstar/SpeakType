@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpeakType — Floating Voice Typing &amp; Code Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="compact-mode">
+  <div class="app-shell">
+    <!-- Floating Voice Bar (Always visible, compact like Windows Win+H) -->
+    <section class="floating-bar">
+      <div class="bar-top">
+        <div class="bar-left">
+          <button id="micBtn" class="mic-btn" type="button" title="Start / Stop Listening (Ctrl+Alt+V)">
+            <span class="mic-icon">&#127908;</span>
+          </button>
+          <div class="mic-meta">
+            <div class="title-row">
+              <strong>SpeakType</strong>
+              <span class="status-pill" id="micStatusText">Ready</span>
+              <span class="kbd">Ctrl+Alt+V</span>
+            </div>
+            <div class="meter-track" title="Live microphone input level">
+              <div class="meter-fill" id="micMeter"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mode-tabs" role="tablist">
+          <button type="button" class="mode-tab active" data-mode="dictate" title="Instant voice typing into any app">Voice Type</button>
+          <button type="button" class="mode-tab" data-mode="code" title="Speak main objective -> full code">Code</button>
+          <button type="button" class="mode-tab" data-mode="assistant" title="Open apps &amp; search">Assistant</button>
+        </div>
+
+        <div class="bar-actions">
+          <button type="button" id="pinBtn" class="icon-btn active" title="Always on top of all windows">&#128204; Top</button>
+          <button type="button" id="expandBtn" class="icon-btn" title="Expand / Compact window">&#9635; Studio</button>
+          <button type="button" id="settingsBtn" class="icon-btn" title="Speech &amp; Engine Settings">&#9881;</button>
+        </div>
+      </div>
+
+      <!-- Instant Live Input Box: shows words at 0ms as you speak, or type directly -->
+      <form id="manualForm" class="live-input-row">
+        <input
+          id="liveInput"
+          type="text"
+          placeholder="Speak now (words appear here instantly) or type an objective and press Enter..."
+          autocomplete="off"
+        />
+        <button type="submit" class="primary-btn" id="runBtn">Go</button>
+      </form>
+
+      <div class="bar-controls">
+        <select id="speechLangSelect" title="Voice &amp; Accent">
+          <optgroup label="English Accents">
+            <option value="en-IN" selected>English (India)</option>
+            <option value="en-US">English (USA)</option>
+            <option value="en-PK">English (Pakistan)</option>
+            <option value="en-GB">English (UK)</option>
+            <option value="en-AU">English (Australia)</option>
+            <option value="en-NG">English (Nigeria)</option>
+            <option value="en-PH">English (Philippines)</option>
+          </optgroup>
+          <optgroup label="Regional &amp; World Languages (Auto &rarr; English)">
+            <option value="hi-IN">Hindi &rarr; English</option>
+            <option value="ur-PK">Urdu &rarr; English</option>
+            <option value="pa-IN">Punjabi &rarr; English</option>
+            <option value="bn-IN">Bengali &rarr; English</option>
+            <option value="ta-IN">Tamil &rarr; English</option>
+            <option value="te-IN">Telugu &rarr; English</option>
+            <option value="mr-IN">Marathi &rarr; English</option>
+            <option value="gu-IN">Gujarati &rarr; English</option>
+            <option value="ar-SA">Arabic &rarr; English</option>
+            <option value="es-ES">Spanish &rarr; English</option>
+            <option value="fr-FR">French &rarr; English</option>
+            <option value="de-DE">German &rarr; English</option>
+            <option value="zh-CN">Chinese &rarr; English</option>
+            <option value="ja-JP">Japanese &rarr; English</option>
+            <option value="ru-RU">Russian &rarr; English</option>
+            <option value="pt-BR">Portuguese &rarr; English</option>
+          </optgroup>
+        </select>
+
+        <select id="codeLangSelect" title="Coding Language">
+          <option value="auto" selected>Code: Auto</option>
+          <option value="html">HTML5</option>
+          <option value="css">CSS3</option>
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="python">Python</option>
+          <option value="go">Go</option>
+          <option value="rust">Rust</option>
+          <option value="java">Java</option>
+          <option value="cpp">C++</option>
+          <option value="sql">SQL</option>
+          <option value="shell">Bash / PS</option>
+          <option value="webapp">Full Web App</option>
+        </select>
+
+        <select id="engineSelect" title="Speech Recognition Engine">
+          <option value="browser" selected>Neural Voice (25+ Langs)</option>
+          <option value="native">Windows Offline Voice</option>
+        </select>
+
+        <label class="mini-toggle" title="Automatically type/paste into the active window">
+          <input type="checkbox" id="autoTypeToggle" checked />
+          <span>Auto-Type</span>
+        </label>
+
+        <span class="target-pill" id="targetWindowBadge">Target: Click any app</span>
+      </div>
+    </section>
+
+    <!-- Expandable Code Studio & Transcript Panel -->
+    <section class="studio-panel" id="studioPanel">
+      <div class="quick-chips">
+        <button type="button" class="chip" data-prompt="portfolio website with navbar hero and contact form" data-lang="webapp">Portfolio Website</button>
+        <button type="button" class="chip" data-prompt="create a login form" data-lang="webapp">Login Form</button>
+        <button type="button" class="chip" data-prompt="todo app" data-lang="webapp">Todo App</button>
+        <button type="button" class="chip" data-prompt="validate email" data-lang="python">Python Email Check</button>
+        <button type="button" class="chip" data-prompt="password generator" data-lang="python">Password Gen</button>
+        <button type="button" class="chip" data-prompt="rest api server" data-lang="go">Go REST API</button>
+        <button type="button" class="chip" data-prompt="flexbox center" data-lang="css">CSS Flex Center</button>
+        <button type="button" class="chip" data-prompt="create table users" data-lang="sql">SQL Table</button>
+        <button type="button" class="chip" data-prompt="open notepad" data-mode="assistant">Open Notepad</button>
+      </div>
+
+      <div class="output-header">
+        <div class="output-badges">
+          <span class="badge" id="resultLangBadge">Ready</span>
+          <span class="badge muted" id="resultSourceBadge">Instant Engine</span>
+          <span class="badge accent hidden" id="translatedBadge"></span>
+        </div>
+        <div class="output-actions">
+          <button type="button" class="action-btn" id="typeNowBtn">Type Into Active App</button>
+          <button type="button" class="action-btn" id="copyBtn">Copy</button>
+          <button type="button" class="action-btn" id="clearBtn">Clear</button>
+        </div>
+      </div>
+
+      <textarea
+        id="outputEditor"
+        class="code-editor"
+        spellcheck="false"
+        placeholder="Live dictated text and complete generated code appear here..."
+      ></textarea>
+
+      <div class="history-strip" id="historyStrip"></div>
+
+      <footer class="app-footer">
+        <span>SpeakType v2.4.0 &bull; Created March 18, 2022 &bull; Cross-Platform (Windows / macOS / Linux)</span>
+        <span id="osBadge"></span>
+      </footer>
+    </section>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>SpeakType Preferences</h2>
+        <button type="button" id="closeSettingsBtn" class="icon-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="toggle">
+          <input type="checkbox" id="liveStreamToggle" checked />
+          <span>Stream words live into Windows as I speak (instant typing)</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="autoTranslateToggle" checked />
+          <span>Translate non-English speech to English / English Code</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="fastPasteToggle" checked />
+          <span>Fast Smart Paste for multi-line code blocks</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="continuousToggle" checked />
+          <span>Continuous Listening (keep mic active)</span>
+        </label>
+
+        <hr class="sep" />
+        <p class="help-text">Optional Cloud / Local Code Model (leave blank to use SpeakType's built-in offline engine):</p>
+
+        <label class="field">
+          <span>Provider</span>
+          <select id="aiProvider">
+            <option value="">Built-in Offline Engine</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="groq">Groq</option>
+            <option value="openai">OpenAI</option>
+            <option value="ollama">Local Ollama</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input type="password" id="aiKey" placeholder="Optional API key" />
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <input type="text" id="aiModel" placeholder="Optional model name" />
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="saveSettingsBtn" class="primary-btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
