@@ -238,6 +238,7 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
     }
   }
 
+  setProcessingVisual(true);
   try {
     const res = await fetch("/api/process", {
       method: "POST",
@@ -287,6 +288,8 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
     addHistory(clean, els.outputEditor.value);
   } catch {
     showToast("Backend connection error");
+  } finally {
+    setProcessingVisual(false);
   }
 }
 
@@ -306,6 +309,9 @@ function addHistory(prompt, output) {
 
 function setListeningVisual(active) {
   state.listening = active;
+  els.micBtn.classList.remove("processing");
+  els.eqBars.classList.remove("processing");
+  els.micStatusText.classList.remove("processing");
   els.micBtn.classList.toggle("active", active);
   els.eqBars.classList.toggle("active", active);
   if (!active) els.eqBars.classList.remove("speaking");
@@ -313,6 +319,23 @@ function setListeningVisual(active) {
   els.micStatusText.textContent = active
     ? (els.engineSelect.value === "native" ? "Listening (Offline)" : `Listening (${els.speechLangSelect.value})`)
     : "Ready";
+}
+
+function setProcessingVisual(processing) {
+  if (processing) {
+    els.micBtn.classList.remove("active");
+    els.micBtn.classList.add("processing");
+    els.eqBars.classList.remove("active");
+    els.eqBars.classList.add("processing");
+    els.micStatusText.classList.remove("listening");
+    els.micStatusText.classList.add("processing");
+    els.micStatusText.textContent = "Processing...";
+  } else {
+    els.micBtn.classList.remove("processing");
+    els.eqBars.classList.remove("processing");
+    els.micStatusText.classList.remove("processing");
+    setListeningVisual(!state.userStopped);
+  }
 }
 
 function createRecognition() {
