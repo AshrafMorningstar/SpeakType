@@ -212,6 +212,7 @@ async function processTranscript(transcript, alreadyStreamedWords = 0) {
         autoType: els.autoTypeToggle.checked,
         fastPaste: state.settings.fastPaste,
         autoTranslate: state.settings.autoTranslate,
+        isStreamTail: alreadyStreamedWords > 0,
         aiProvider: state.settings.aiProvider,
         aiKey: state.settings.aiKey,
         aiModel: state.settings.aiModel,

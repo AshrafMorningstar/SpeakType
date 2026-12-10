@@ -16,6 +16,7 @@ type ProcessRequest struct {
 	AIModel       string `json:"aiModel"`
 	AIEndpoint    string `json:"aiEndpoint"`
 	AutoTranslate bool   `json:"autoTranslate"`
+	IsStreamTail  bool   `json:"isStreamTail"`
 }
 
 // ProcessResult holds the transformed text/code or assistant action.
@@ -59,7 +60,7 @@ func Process(req ProcessRequest) ProcessResult {
 	normalized := normalizeHinglishAndAccents(englishText)
 
 	if mode == "dictate" {
-		formatted := formatDictation(normalized)
+		formatted := formatDictation(normalized, !req.IsStreamTail)
 		return ProcessResult{
 			Output:           formatted,
 			TranslatedFrom:   translatedFrom,
@@ -173,8 +174,8 @@ func normalizeHinglishAndAccents(input string) string {
 	return strings.TrimSpace(spaceRe.ReplaceAllString(s, " "))
 }
 
-// FormatDictation turns spoken punctuation and formatting phrases into natural text.
-func formatDictation(text string) string {
+// formatDictation turns spoken punctuation and formatting phrases into natural text.
+func formatDictation(text string, capitalizeStart bool) string {
 	s := text
 	punctRules := [][2]string{
 		{`(?i)\bnew paragraph\b`, "\n\n"},
@@ -202,7 +203,7 @@ func formatDictation(text string) string {
 	}
 	s = regexp.MustCompile(`\s+([.,?!:;)])`).ReplaceAllString(s, "$1")
 	s = regexp.MustCompile(`\(\s+`).ReplaceAllString(s, "(")
-	if len(s) > 0 {
+	if capitalizeStart && len(s) > 0 {
 		s = strings.ToUpper(s[:1]) + s[1:]
 	}
 	return strings.TrimSpace(s)

@@ -34,25 +34,31 @@ func (n *NativeListener) Start(onText func(text string, isFinal bool), onError f
 		return nil
 	}
 	script := `
-Add-Type -AssemblyName System.Speech
-$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
-$rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
-$rec.SetInputToDefaultAudioDevice()
-$rec.InitialSilenceTimeout = [TimeSpan]::Zero
-$rec.BabbleTimeout = [TimeSpan]::Zero
-$rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
-Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
-    $t = $EventArgs.Result.Text
-    if ($t) { [Console]::Out.WriteLine("INTERIM:" + $t); [Console]::Out.Flush() }
-} | Out-Null
-Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Action {
-    $t = $EventArgs.Result.Text
-    if ($t) { [Console]::Out.WriteLine("FINAL:" + $t); [Console]::Out.Flush() }
-} | Out-Null
-$rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
-[Console]::Out.WriteLine("READY:")
-[Console]::Out.Flush()
-while ($true) { Start-Sleep -Milliseconds 250 }
+try {
+    Add-Type -AssemblyName System.Speech
+    $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+    $rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+    $rec.SetInputToDefaultAudioDevice()
+    $rec.InitialSilenceTimeout = [TimeSpan]::Zero
+    $rec.BabbleTimeout = [TimeSpan]::Zero
+    $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
+    Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
+        $t = $EventArgs.Result.Text
+        if ($t) { [Console]::Out.WriteLine("INTERIM:" + $t); [Console]::Out.Flush() }
+    } | Out-Null
+    Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Action {
+        $t = $EventArgs.Result.Text
+        if ($t) { [Console]::Out.WriteLine("FINAL:" + $t); [Console]::Out.Flush() }
+    } | Out-Null
+    $rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+    [Console]::Out.WriteLine("READY:")
+    [Console]::Out.Flush()
+    while ($true) { Start-Sleep -Milliseconds 250 }
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    [Console]::Error.Flush()
+    exit 1
+}
 `
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
 	stdout, err := cmd.StdoutPipe()

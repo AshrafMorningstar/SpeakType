@@ -117,6 +117,19 @@ var (
 	lastExternalHwnd uintptr
 	lastExternalName string
 	pinnedOnTop      atomic.Bool
+	topmostTarget    uintptr
+	enumTopmostCb    = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		vis, _, _ := procIsWindowVisible.Call(hwnd)
+		if vis == 0 {
+			return 1
+		}
+		title := strings.ToLower(windowTitleOf(hwnd))
+		if strings.Contains(title, "speaktype") {
+			topmostTarget = hwnd
+			return 0
+		}
+		return 1
+	})
 )
 
 func init() {
@@ -153,26 +166,14 @@ func windowTitleOf(hwnd uintptr) string {
 }
 
 func applyTopmostToSpeakType(top bool) {
-	var found uintptr
-	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-		vis, _, _ := procIsWindowVisible.Call(hwnd)
-		if vis == 0 {
-			return 1
-		}
-		title := strings.ToLower(windowTitleOf(hwnd))
-		if strings.Contains(title, "speaktype") {
-			found = hwnd
-			return 0
-		}
-		return 1
-	})
-	procEnumWindows.Call(cb, 0)
-	if found != 0 {
+	topmostTarget = 0
+	procEnumWindows.Call(enumTopmostCb, 0)
+	if topmostTarget != 0 {
 		zOrder := hwndNoTopmost
 		if top {
 			zOrder = hwndTopmost
 		}
-		procSetWindowPos.Call(found, zOrder, 0, 0, 0, 0, swpNomove|swpNosize|swpNoactivate)
+		procSetWindowPos.Call(topmostTarget, zOrder, 0, 0, 0, 0, swpNomove|swpNosize|swpNoactivate)
 	}
 }
 
