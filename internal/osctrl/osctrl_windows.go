@@ -24,6 +24,7 @@ var (
 	procSetForeground    = user32.NewProc("SetForegroundWindow")
 	procIsWindow         = user32.NewProc("IsWindow")
 	procGetWindowTextW   = user32.NewProc("GetWindowTextW")
+	procGetClassNameW    = user32.NewProc("GetClassNameW")
 	procEnumWindows      = user32.NewProc("EnumWindows")
 	procIsWindowVisible  = user32.NewProc("IsWindowVisible")
 	procSetWindowPos     = user32.NewProc("SetWindowPos")
@@ -137,13 +138,14 @@ var (
 func init() {
 	pinnedOnTop.Store(true)
 
-	// Remember the last non-SpeakType foreground window and keep SpeakType pinned on top.
+	// Remember the last valid external application window and keep SpeakType pinned on top.
 	go func() {
 		for {
 			hwnd, _, _ := procGetForeground.Call()
 			if hwnd != 0 {
 				title := windowTitleOf(hwnd)
-				if title != "" && !strings.Contains(strings.ToLower(title), speakTypeWindowMarker) {
+				cls := windowClassOf(hwnd)
+				if isValidTargetWindow(title, cls) {
 					lastExtMu.Lock()
 					lastExternalHwnd = hwnd
 					lastExternalName = title
@@ -156,6 +158,31 @@ func init() {
 			time.Sleep(300 * time.Millisecond)
 		}
 	}()
+}
+
+func windowClassOf(hwnd uintptr) string {
+	buf := make([]uint16, 128)
+	ret, _, _ := procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if ret == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:ret])
+}
+
+func isValidTargetWindow(title, className string) bool {
+	if title == "" {
+		return false
+	}
+	lowTitle := strings.ToLower(title)
+	if strings.Contains(lowTitle, speakTypeWindowMarker) {
+		return false
+	}
+	// Do not auto-type into Windows Desktop, Taskbar, or File Explorer folder views.
+	switch className {
+	case "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "CabinetWClass", "ExploreWClass":
+		return false
+	}
+	return true
 }
 
 func windowTitleOf(hwnd uintptr) string {
@@ -193,7 +220,8 @@ func GetActiveWindowTitle() string {
 	hwnd, _, _ := procGetForeground.Call()
 	if hwnd != 0 {
 		title := windowTitleOf(hwnd)
-		if title != "" && !strings.Contains(strings.ToLower(title), speakTypeWindowMarker) {
+		cls := windowClassOf(hwnd)
+		if isValidTargetWindow(title, cls) {
 			return title
 		}
 	}
@@ -203,12 +231,17 @@ func GetActiveWindowTitle() string {
 }
 
 // FocusLastExternalWindow restores focus to the last non-SpeakType window before typing.
-func FocusLastExternalWindow() {
+func FocusLastExternalWindow() bool {
 	hwnd, _, _ := procGetForeground.Call()
 	if hwnd != 0 {
-		title := strings.ToLower(windowTitleOf(hwnd))
-		if !strings.Contains(title, speakTypeWindowMarker) {
-			return
+		title := windowTitleOf(hwnd)
+		cls := windowClassOf(hwnd)
+		if isValidTargetWindow(title, cls) {
+			return true
+		}
+		if !strings.Contains(strings.ToLower(title), speakTypeWindowMarker) {
+			// User focused Desktop/Taskbar/Explorer; don't redirect to a stale window.
+			return false
 		}
 	}
 	lastExtMu.Lock()
@@ -219,12 +252,16 @@ func FocusLastExternalWindow() {
 		if valid != 0 {
 			procSetForeground.Call(target)
 			time.Sleep(25 * time.Millisecond)
+			return true
 		}
 	}
+	return false
 }
 
 func typeStreamNative(text string) error {
-	FocusLastExternalWindow()
+	if !FocusLastExternalWindow() {
+		return nil
+	}
 	typeMu.Lock()
 	defer typeMu.Unlock()
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -232,7 +269,9 @@ func typeStreamNative(text string) error {
 }
 
 func typeTextNative(text string, fastPaste bool) error {
-	FocusLastExternalWindow()
+	if !FocusLastExternalWindow() {
+		return nil
+	}
 	typeMu.Lock()
 	defer typeMu.Unlock()
 

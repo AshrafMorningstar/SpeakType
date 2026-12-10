@@ -45,6 +45,8 @@ const els = {
   typeNowBtn: document.getElementById("typeNowBtn"),
   copyBtn: document.getElementById("copyBtn"),
   clearBtn: document.getElementById("clearBtn"),
+  quickCopyBtn: document.getElementById("quickCopyBtn"),
+  quickClearBtn: document.getElementById("quickClearBtn"),
   historyStrip: document.getElementById("historyStrip"),
   osBadge: document.getElementById("osBadge"),
   settingsModal: document.getElementById("settingsModal"),
@@ -113,8 +115,9 @@ function setExpanded(exp) {
   document.body.classList.toggle("compact-mode", !exp);
   els.expandBtn.classList.toggle("active", exp);
   try {
-    if (exp) window.resizeTo(960, 720);
-    else window.resizeTo(740, 295);
+    const maxH = Math.min(720, (window.screen?.availHeight || 760) - 56);
+    if (exp) window.resizeTo(960, maxH);
+    else window.resizeTo(760, 320);
   } catch {}
 }
 
@@ -136,7 +139,7 @@ async function refreshStatus() {
     els.osBadge.textContent = `${data.os.toUpperCase()} (${data.arch})`;
     els.targetWindowBadge.textContent = data.activeWindow
       ? `Typing into: ${data.activeWindow}`
-      : "Target: Click any window to type";
+      : "Preview Only (Click Notepad / VS Code to type there)";
   } catch {}
 }
 
@@ -534,6 +537,18 @@ els.copyBtn.addEventListener("click", async () => {
 });
 
 els.clearBtn.addEventListener("click", () => {
+  els.liveInput.value = "";
+  els.outputEditor.value = "";
+});
+
+els.quickCopyBtn.addEventListener("click", async () => {
+  const val = els.outputEditor.value || els.liveInput.value;
+  if (!val) return;
+  await navigator.clipboard.writeText(val);
+  showToast("Copied to clipboard");
+});
+
+els.quickClearBtn.addEventListener("click", () => {
   els.liveInput.value = "";
   els.outputEditor.value = "";
 });
