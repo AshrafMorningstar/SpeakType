@@ -38,15 +38,16 @@ jobs:
             GOOS=$GOOS GOARCH=$GOARCH go build -ldflags="-s -w" -o "$STAGE/speaktype" .
             chmod 755 "$STAGE/speaktype"
             cp README.md LICENSE "$STAGE/"
-            tar -czf "release_assets/SpeakType-$3-$2.tar.gz" -C "$STAGE" .
+            tar -czf "release_assets/SpeakType-$3-$2.tar.gz" -C "$STAGE" speaktype README.md LICENSE
             rm -rf "$STAGE"
           done
 
       - name: Smoke test Linux binary in CI
         run: |
-          tar -xzf release_assets/SpeakType-linux-amd64.tar.gz -C /tmp
-          /tmp/speaktype -version
-          /tmp/speaktype -no-browser -port 48991 &
+          mkdir -p /tmp/speaktype_test
+          tar -xzf release_assets/SpeakType-linux-amd64.tar.gz -C /tmp/speaktype_test
+          /tmp/speaktype_test/speaktype -version
+          /tmp/speaktype_test/speaktype -no-browser -port 48991 &
           PID=$!
           sleep 1
           curl -fsS http://127.0.0.1:48991/api/status | grep -q '"os":"linux"'
