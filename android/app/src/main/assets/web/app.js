@@ -11,9 +11,12 @@ const state = {
   lastCodeLang: "txt",
   recognition: null,
   restartTimer: null,
+  watchdogTimer: null,
   silenceFlushTimer: null,
+  lastSpeechEventAt: 0,
+  finalizedIndex: 0,
   pendingInterim: "",
-  committedLiveWords: 0,
+  streamedWords: [],
   lastInterimWords: [],
   sendQueue: Promise.resolve(),
   history: [],
@@ -284,6 +287,43 @@ function applyInlinePunctuation(chunk) {
     .replace(/\s+([.,?!])/g, "$1");
 }
 
+function normWord(w) {
+  return w.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+// Resiliently finds where unstreamed words begin in `words`, even if ASR merged contractions (e.g. "i am" -> "I'm").
+function findResumeOffset(streamedWords, words) {
+  if (!streamedWords || streamedWords.length === 0) return 0;
+  const sLen = streamedWords.length;
+  const wLen = words.length;
+
+  // Fast exact/normalized prefix match
+  if (wLen >= sLen) {
+    let allMatch = true;
+    for (let i = 0; i < sLen; i++) {
+      if (normWord(streamedWords[i]) !== normWord(words[i])) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (allMatch) return sLen;
+  }
+
+  // Anchor search on last 2 words (or last 1 word) around the expected boundary
+  const anchorLen = sLen >= 2 ? 2 : 1;
+  const a1 = normWord(streamedWords[sLen - anchorLen]);
+  const a2 = anchorLen === 2 ? normWord(streamedWords[sLen - 1]) : "";
+  const searchStart = Math.max(0, sLen - 5);
+  for (let i = searchStart; i <= wLen - anchorLen; i++) {
+    if (normWord(words[i]) === a1 && (anchorLen === 1 || normWord(words[i + 1]) === a2)) {
+      return i + anchorLen;
+    }
+  }
+
+  // Fallback: never freeze; advance from clamped position
+  return Math.min(sLen, wLen);
+}
+
 function streamStableWords(interimText) {
   if (isAndroidApp || !state.settings.liveStream || !els.autoTypeToggle.checked || state.mode !== "dictate") return;
   if (!els.speechLangSelect.value.startsWith("en")) return;
@@ -293,25 +333,25 @@ function streamStableWords(interimText) {
     state.lastInterimWords = words;
     return;
   }
-  // Hold off streaming if the phrase starts with a voice command keyword so commands never type into docs.
-  if (state.committedLiveWords === 0 && COMMAND_PREFIXES.has(words[0].toLowerCase())) {
+  if (state.streamedWords.length === 0 && COMMAND_PREFIXES.has(words[0].toLowerCase())) {
     state.lastInterimWords = words;
     return;
   }
 
-  const safeLimit = words.length - 1;
-  let stableTo = state.committedLiveWords;
-  for (let i = state.committedLiveWords; i < safeLimit; i++) {
-    if (state.lastInterimWords[i] && state.lastInterimWords[i] === words[i]) {
+  const startIdx = findResumeOffset(state.streamedWords, words);
+  const safeLimit = words.length - 1; // keep trailing 1 unstable word buffered
+  let stableTo = startIdx;
+  for (let i = startIdx; i < safeLimit; i++) {
+    if (state.lastInterimWords[i] && normWord(state.lastInterimWords[i]) === normWord(words[i])) {
       stableTo = i + 1;
     } else {
       break;
     }
   }
 
-  if (stableTo > state.committedLiveWords) {
-    const chunk = applyInlinePunctuation(words.slice(state.committedLiveWords, stableTo).join(" ")) + " ";
-    state.committedLiveWords = stableTo;
+  if (stableTo > startIdx) {
+    const chunk = applyInlinePunctuation(words.slice(startIdx, stableTo).join(" ")) + " ";
+    state.streamedWords = words.slice(0, stableTo);
     enqueue(() =>
       fetch("/api/stream-type", {
         method: "POST",
@@ -332,12 +372,13 @@ function scheduleSilenceFlush() {
     const text = state.pendingInterim.trim();
     if (!text) return;
     const words = text.split(/\s+/).filter(Boolean);
-    if (state.committedLiveWords === 0 && words.length > 0 && COMMAND_PREFIXES.has(words[0].toLowerCase())) {
+    if (state.streamedWords.length === 0 && words.length > 0 && COMMAND_PREFIXES.has(words[0].toLowerCase())) {
       return;
     }
-    if (words.length > state.committedLiveWords) {
-      const chunk = applyInlinePunctuation(words.slice(state.committedLiveWords).join(" ")) + " ";
-      state.committedLiveWords = words.length;
+    const startIdx = findResumeOffset(state.streamedWords, words);
+    if (words.length > startIdx) {
+      const chunk = applyInlinePunctuation(words.slice(startIdx).join(" ")) + " ";
+      state.streamedWords = words.slice();
       enqueue(() =>
         fetch("/api/stream-type", {
           method: "POST",
@@ -346,7 +387,7 @@ function scheduleSilenceFlush() {
         })
       );
     }
-  }, 400);
+  }, 340);
 }
 
 async function translateAndroidIfNeeded(text, speechLang) {
@@ -486,10 +527,13 @@ function setListeningVisual(active) {
 
 function setProcessingVisual(processing) {
   if (processing) {
-    els.micBtn.classList.remove("active");
-    els.micBtn.classList.add("processing");
-    els.eqBars.classList.remove("active");
-    els.eqBars.classList.add("processing");
+    // Keep main Mic button Coral Red if still actively listening continuously.
+    if (state.userStopped) {
+      els.micBtn.classList.remove("active");
+      els.micBtn.classList.add("processing");
+      els.eqBars.classList.remove("active");
+      els.eqBars.classList.add("processing");
+    }
     els.stateDot.classList.remove("listening");
     els.stateDot.classList.add("processing");
     els.micStatusText.classList.remove("listening");
@@ -504,6 +548,42 @@ function setProcessingVisual(processing) {
   }
 }
 
+function startWatchdog() {
+  clearInterval(state.watchdogTimer);
+  state.watchdogTimer = setInterval(() => {
+    if (state.userStopped || isAndroidApp || els.engineSelect.value !== "browser") return;
+    if (Date.now() - state.lastSpeechEventAt > 14000) {
+      state.lastSpeechEventAt = Date.now();
+      try { state.recognition?.abort(); } catch {}
+    }
+  }, 3000);
+}
+
+function stopWatchdog() {
+  clearInterval(state.watchdogTimer);
+  state.watchdogTimer = null;
+}
+
+function scheduleRecognizerRestart(attempt = 0) {
+  if (state.userStopped || !state.settings.continuous || els.engineSelect.value !== "browser") {
+    setListeningVisual(false);
+    return;
+  }
+  clearTimeout(state.restartTimer);
+  const delays = [60, 180, 400, 800];
+  const wait = delays[Math.min(attempt, delays.length - 1)];
+  state.restartTimer = setTimeout(() => {
+    if (state.userStopped) return;
+    state.recognition = createRecognition();
+    if (!state.recognition) return;
+    try {
+      state.recognition.start();
+    } catch {
+      scheduleRecognizerRestart(attempt + 1);
+    }
+  }, wait);
+}
+
 function createRecognition() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) return null;
@@ -515,30 +595,44 @@ function createRecognition() {
   rec.lang = els.speechLangSelect.value;
 
   rec.onstart = () => {
-    state.committedLiveWords = 0;
+    state.lastSpeechEventAt = Date.now();
+    state.finalizedIndex = 0;
+    state.streamedWords = [];
     state.lastInterimWords = [];
     state.pendingInterim = "";
     setListeningVisual(true);
   };
 
-  rec.onspeechstart = () => { els.eqBars.classList.add("speaking"); };
-  rec.onspeechend = () => { els.eqBars.classList.remove("speaking"); };
+  rec.onaudiostart = () => { state.lastSpeechEventAt = Date.now(); };
+  rec.onsoundstart = () => { state.lastSpeechEventAt = Date.now(); };
+  rec.onspeechstart = () => {
+    state.lastSpeechEventAt = Date.now();
+    els.eqBars.classList.add("speaking");
+  };
+  rec.onspeechend = () => {
+    state.lastSpeechEventAt = Date.now();
+    els.eqBars.classList.remove("speaking");
+  };
 
   rec.onresult = (event) => {
+    state.lastSpeechEventAt = Date.now();
     els.eqBars.classList.add("speaking");
     let interim = "";
-    for (let i = event.resultIndex; i < event.results.length; i++) {
+    const startIdx = Math.max(event.resultIndex || 0, state.finalizedIndex);
+    for (let i = startIdx; i < event.results.length; i++) {
       const res = event.results[i];
       if (res.isFinal) {
         clearTimeout(state.silenceFlushTimer);
+        state.finalizedIndex = i + 1;
         const finalText = res[0].transcript;
         els.liveInput.value = finalText;
         els.miniLivePreview.textContent = finalText;
-        const streamed = state.committedLiveWords;
-        state.committedLiveWords = 0;
+        const finalWords = finalText.trim().split(/\s+/).filter(Boolean);
+        const streamedCount = findResumeOffset(state.streamedWords, finalWords);
+        state.streamedWords = [];
         state.lastInterimWords = [];
         state.pendingInterim = "";
-        enqueue(() => processTranscript(finalText, streamed));
+        enqueue(() => processTranscript(finalText, streamedCount));
       } else {
         interim += res[0].transcript;
       }
@@ -553,6 +647,7 @@ function createRecognition() {
   };
 
   rec.onerror = (event) => {
+    state.lastSpeechEventAt = Date.now();
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       showToast("Microphone permission denied.");
       stopListening();
@@ -570,29 +665,16 @@ function createRecognition() {
     clearTimeout(state.silenceFlushTimer);
     if (state.pendingInterim.trim()) {
       const leftover = state.pendingInterim.trim();
-      const streamed = state.committedLiveWords;
+      const leftoverWords = leftover.split(/\s+/).filter(Boolean);
+      const streamedCount = findResumeOffset(state.streamedWords, leftoverWords);
       state.pendingInterim = "";
-      state.committedLiveWords = 0;
+      state.streamedWords = [];
       state.lastInterimWords = [];
-      enqueue(() => processTranscript(leftover, streamed));
+      enqueue(() => processTranscript(leftover, streamedCount));
     }
 
     if (!state.userStopped && state.settings.continuous && els.engineSelect.value === "browser") {
-      clearTimeout(state.restartTimer);
-      state.restartTimer = setTimeout(() => {
-        if (state.userStopped) return;
-        state.recognition = createRecognition();
-        if (state.recognition) {
-          try { state.recognition.start(); }
-          catch {
-            setTimeout(() => {
-              if (!state.userStopped && state.recognition) {
-                try { state.recognition.start(); } catch {}
-              }
-            }, 250);
-          }
-        }
-      }, 60);
+      scheduleRecognizerRestart(0);
       return;
     }
 
@@ -637,8 +719,12 @@ async function startListening() {
   }
   try {
     playChime(true);
+    state.lastSpeechEventAt = Date.now();
+    startWatchdog();
     state.recognition.start();
-  } catch {}
+  } catch {
+    scheduleRecognizerRestart(1);
+  }
 }
 
 function stopListening() {
@@ -646,6 +732,7 @@ function stopListening() {
   state.userStopped = true;
   clearTimeout(state.restartTimer);
   clearTimeout(state.silenceFlushTimer);
+  stopWatchdog();
   setListeningVisual(false);
   if (wasActive) playChime(false);
   if (isAndroidApp) {

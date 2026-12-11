@@ -84,7 +84,7 @@ public class FloatingMicService extends Service {
             Notification n = new Notification.Builder(this, CHANNEL_ID)
                     .setContentTitle("SpeakType Floating Mic")
                     .setContentText("Tap the floating capsule to speak anywhere")
-                    .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setSmallIcon(R.drawable.speaktype_logo)
                     .build();
             try {
                 startForeground(101, n);
@@ -228,14 +228,19 @@ public class FloatingMicService extends Service {
 
             @Override
             public void onError(int error) {
-                recording = false;
-                setMicDrawable("#2410B981", "#10B981");
-                statusLabel.setText("Ready • " + speechLang.toUpperCase());
+                if (recording) {
+                    int delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 350 : 120;
+                    micBtn.postDelayed(() -> {
+                        if (recording) startRecognizerIntent();
+                    }, delay);
+                } else {
+                    setMicDrawable("#2410B981", "#10B981");
+                    statusLabel.setText("Ready • " + speechLang.toUpperCase());
+                }
             }
 
             @Override
             public void onResults(Bundle results) {
-                recording = false;
                 ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
                     String spoken = matches.get(0);
@@ -249,7 +254,13 @@ public class FloatingMicService extends Service {
                     }
                     Toast.makeText(FloatingMicService.this, "Copied: " + spoken, Toast.LENGTH_SHORT).show();
                 }
-                setMicDrawable("#2410B981", "#10B981");
+                if (recording) {
+                    micBtn.postDelayed(() -> {
+                        if (recording) startRecognizerIntent();
+                    }, 80);
+                } else {
+                    setMicDrawable("#2410B981", "#10B981");
+                }
             }
 
             @Override
@@ -263,6 +274,11 @@ public class FloatingMicService extends Service {
             @Override public void onEvent(int eventType, Bundle params) {}
         });
 
+        startRecognizerIntent();
+    }
+
+    private void startRecognizerIntent() {
+        if (!recording || speechRecognizer == null) return;
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLang);

@@ -143,6 +143,13 @@ func normalizeHinglishAndAccents(input string) string {
 		{"flex box", "flexbox"},
 		{"api server", "rest api"},
 		{"web page", "html page"},
+		{"note pad", "notepad"},
+		{"v s code", "vscode"},
+		{"vs code", "vscode"},
+		{"you tube", "youtube"},
+		{"write a code for", "create"},
+		{"write code for", "create"},
+		{"make a code for", "create"},
 		{"banao", "create"},
 		{"bana do", "create"},
 		{"banaye", "create"},
@@ -259,6 +266,10 @@ func detectVoiceCommand(raw string) (ProcessResult, bool) {
 func detectAssistantIntent(low string) (ProcessResult, bool) {
 	low = strings.ToLower(strings.TrimSpace(low))
 	low = strings.TrimRight(low, ".!?")
+	for _, polite := range []string{"please ", "can you ", "could you ", "hey speaktype ", "hey "} {
+		low = strings.TrimPrefix(low, polite)
+	}
+	low = strings.TrimSpace(low)
 
 	if strings.HasPrefix(low, "open ") {
 		target := strings.TrimSpace(strings.TrimPrefix(low, "open "))

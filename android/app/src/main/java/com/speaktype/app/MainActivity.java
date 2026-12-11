@@ -110,7 +110,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onError(int error) {
                 if (!userStopped) {
-                    webView.postDelayed(() -> launchRecognizerSession(), 180);
+                    int delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 350 : 120;
+                    webView.postDelayed(() -> launchRecognizerSession(), delay);
                 } else {
                     notifyWebState(false, null);
                 }

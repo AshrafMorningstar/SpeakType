@@ -23,7 +23,7 @@ import (
 	"speaktype/internal/speech"
 )
 
-const appVersion = "2.6.0"
+const appVersion = "2.7.0"
 const appCreated = "March 18, 2022"
 
 //go:embed web/*

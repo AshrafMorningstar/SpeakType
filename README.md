@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="SpeakType Logo" width="110" />
+</p>
+
 # SpeakType
 
 **Cross-Platform Floating Voice Typing, Voice-to-Code, and Desktop Voice Assistant**
