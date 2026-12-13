@@ -1587,3 +1587,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-12-10**: Harden active window detection and focus restoration
 - **2026-12-11**: SpeakType logo integration, fast-speech fix, and Android continuous mode (v2.7.0)
 - **2026-12-12**: Clean up speech recognizer error recovery and restart flow
+- **2026-12-13**: Adjust compact layout padding and font legibility
