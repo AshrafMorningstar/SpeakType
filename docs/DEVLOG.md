@@ -1588,3 +1588,4 @@ Chronological engineering log (Created March 18, 2022).
 - **2026-12-11**: SpeakType logo integration, fast-speech fix, and Android continuous mode (v2.7.0)
 - **2026-12-12**: Clean up speech recognizer error recovery and restart flow
 - **2026-12-13**: Adjust compact layout padding and font legibility
+- **2026-12-14**: Release SpeakType v2.8.0 with CI release automation and all platform assets (v2.8.0)
