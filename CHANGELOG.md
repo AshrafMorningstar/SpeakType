@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.8.1 (2026-12-15)
+- Verified continuous backlog sync, multi-platform assets, and latest build checks.
+
 ## v2.8.0 (2026-12-14)
 - Synchronized full development log, multi-platform release artifacts, and fast-speech streaming polish.
 
